@@ -301,3 +301,56 @@ class NotificationLog(Base):
     delivered_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
+
+class FindingInvestigation(Base):
+    """Pydantic AI Discrepancy Investigation audit record.
+
+    Stores structured analysis, cross-document evidence provenance, regulatory
+    citations (UCP 600 / ISBP 821), latency, token consumption, and uncertainty notes.
+    Deterministic verification engine remains the sole authority on compliance status/severity.
+    """
+    __tablename__ = "finding_investigations"
+
+    id = Column(String, primary_key=True, default=uuid_str)
+    finding_id = Column(String, ForeignKey("findings.id"), nullable=False, index=True)
+    audit_id = Column(String, ForeignKey("audits.id"), nullable=False, index=True)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    status = Column(String(30), default="completed", index=True)  # completed | inconclusive | failed
+    is_conclusive = Column(Boolean, default=True)
+    provider = Column(String(50), default="")
+    model_name = Column(String(100), default="")
+    explanation = Column(Text, default="")
+    suggested_review_action = Column(Text, default="")
+    uncertainty_notes = Column(Text, default="")
+    confidence_score = Column(Float, default=1.0)
+    structured_result = Column(JSON, default=dict)
+    prompt_tokens = Column(Integer, default=0)
+    completion_tokens = Column(Integer, default=0)
+    total_tokens = Column(Integer, default=0)
+    latency_ms = Column(Integer, default=0)
+    error_message = Column(Text, default="")
+    triggered_by_id = Column(String, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class DocsConfiguration(Base):
+    """Configuration and access control for the live /docs pitch deck and documentation module.
+
+    Manages visibility toggling, scheduled judging/preview windows, admin overrides,
+    and customizable content sections (including team members and pitch copy).
+    """
+    __tablename__ = "docs_configurations"
+
+    id = Column(String, primary_key=True, default=uuid_str)
+    is_public = Column(Boolean, default=True)
+    scheduled_start = Column(DateTime(timezone=True), nullable=True)
+    scheduled_end = Column(DateTime(timezone=True), nullable=True)
+    allow_admin_preview = Column(Boolean, default=True)
+    custom_content = Column(JSON, default=dict)
+    updated_by_id = Column(String, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+

@@ -36,6 +36,23 @@ def get_current_user(
     return user
 
 
+def get_optional_user(
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+) -> Optional[User]:
+    """Resolve current authenticated user if token present; returns None for anonymous requests."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    token = authorization.split(" ", 1)[1].strip()
+    try:
+        payload = decode_token(token, "access")
+        user = db.get(User, payload.get("sub", ""))
+        return user if (user and user.is_active) else None
+    except Exception:
+        return None
+
+
+
 def get_user_org_membership(
     user: User,
     db: Session,

@@ -18,6 +18,7 @@ const NAV = [
   { href: "/reports", label: "Reports", icon: Icons.reports, hint: "PDF & JSON outputs" },
   { href: "/team", label: "Team", icon: Icons.team, hint: "Roles & invites" },
   { href: "/settings", label: "Settings", icon: Icons.settings, hint: "Org & AI integration" },
+  { href: "/docs", label: "Docs & Pitch Deck", icon: Icons.fileText, hint: "YC deck & architecture" },
 ];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {

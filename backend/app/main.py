@@ -11,7 +11,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import get_settings
 from .database import SessionLocal, init_db
-from .routers import ai_settings, audits, auth, dashboard, documents, findings, notifications, org, rag, reports
+from .mcp import mcp_server, mount_mcp
+from .routers import ai_settings, audits, auth, dashboard, docs, documents, findings, notifications, org, rag, reports
 from .services.audit_service import recover_interrupted_audits
 
 logger = logging.getLogger("tradeloom.main")
@@ -48,7 +49,15 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
-    yield
+    session_mgr = getattr(mcp_server, "session_manager", None)
+    if session_mgr:
+        try:
+            async with session_mgr.run():
+                yield
+        finally:
+            session_mgr._has_started = False
+    else:
+        yield
 
 
 app = FastAPI(
@@ -57,6 +66,9 @@ app = FastAPI(
     description="AI-assisted trade finance document auditing — LC, Commercial Invoice and Packing List examination with evidence-backed findings.",
     lifespan=lifespan,
 )
+
+# Mount Model Context Protocol (MCP) Streamable HTTP and SSE transports
+mount_mcp(app)
 
 app.add_middleware(
     CORSMiddleware,
@@ -94,6 +106,7 @@ for router in (
     org.router,
     ai_settings.router,
     rag.router,
+    docs.router,
 ):
     app.include_router(router)
 

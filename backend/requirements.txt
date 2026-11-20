@@ -17,3 +17,5 @@ rapidocr-onnxruntime>=1.2.0
 opencv-python>=4.10.0
 alembic>=1.13.0
 temporalio>=1.5.0
+pydantic-ai>=2.71.0
+mcp>=2.3.0

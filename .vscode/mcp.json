@@ -1,5 +1,15 @@
 {
   "servers": {
+    "tradeloom": {
+      "type": "stdio",
+      "command": "python3",
+      "args": [
+        "-m",
+        "app.mcp.transport",
+        "--transport",
+        "stdio"
+      ]
+    },
     "unslop": {
       "type": "stdio",
       "command": "npx",

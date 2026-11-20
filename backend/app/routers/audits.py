@@ -35,6 +35,11 @@ from ..models import (
     User,
 )
 from ..services.audit_service import log_event, run_audit_pipeline
+from ..services.discrepancy_ai import (
+    BatchInvestigationResponse,
+    InvestigationRequest,
+    investigate_audit_discrepancies_async,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["audits"])
 logger = logging.getLogger("tradeloom.audits")
@@ -321,3 +326,20 @@ def audit_results(audit_id: str, user: User = Depends(get_current_user), db: Ses
             for c in comparisons
         ],
     }
+
+
+@router.post("/audits/{audit_id}/investigate-discrepancies", response_model=BatchInvestigationResponse)
+async def batch_investigate_audit_discrepancies(
+    audit_id: str,
+    payload: Optional[InvestigationRequest] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Trigger batch Pydantic AI discrepancy investigations across all open findings for an audit presentation.
+
+    Requires auditor or owner role in the organization.
+    Runs each investigation in isolated context and returns structured diagnostic analysis.
+    """
+    force = payload.force if payload else False
+    return await investigate_audit_discrepancies_async(db, audit_id, user, force=force)
+

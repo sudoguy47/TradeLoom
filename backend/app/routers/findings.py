@@ -15,9 +15,16 @@ from ..models import (
     CorrectionDraft,
     Finding,
     FindingComment,
+    FindingInvestigation,
     User,
 )
 from ..services.audit_service import log_event
+from ..services.discrepancy_ai import (
+    InvestigationRequest,
+    InvestigationResponse,
+    investigate_finding_async,
+    serialize_investigation,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["findings"])
 
@@ -294,4 +301,68 @@ def apply_correction(
     )
     db.commit()
     return _serialize_correction(correction)
+
+
+@router.post("/findings/{finding_id}/investigate", response_model=InvestigationResponse)
+async def trigger_finding_investigation(
+    finding_id: str,
+    payload: Optional[InvestigationRequest] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Trigger Pydantic AI discrepancy investigation for an audit finding.
+
+    Requires auditor, commercial manager, or owner role in the organization.
+    Enforces deterministic compliance authority — AI diagnostic analysis does not alter finding verdicts.
+    """
+    force = payload.force if payload else False
+    inv = await investigate_finding_async(db, finding_id, user, force=force)
+    return serialize_investigation(inv)
+
+
+@router.get("/findings/{finding_id}/investigation", response_model=InvestigationResponse)
+def get_latest_finding_investigation(
+    finding_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Retrieve the latest completed or conclusive Pydantic AI investigation for a finding.
+
+    Requires viewer or higher role in the organization.
+    """
+    finding, audit, _ = verify_finding_access(db, user, finding_id, min_role="viewer")
+    inv = (
+        db.query(FindingInvestigation)
+        .filter(FindingInvestigation.finding_id == finding.id)
+        .order_by(FindingInvestigation.created_at.desc())
+        .first()
+    )
+    if not inv:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No AI investigation has been conducted for this finding yet.",
+        )
+    return serialize_investigation(inv)
+
+
+@router.get("/findings/{finding_id}/investigations")
+def list_finding_investigations(
+    finding_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Retrieve full historical audit trail of Pydantic AI investigations for a finding."""
+    finding, audit, _ = verify_finding_access(db, user, finding_id, min_role="viewer")
+    invs = (
+        db.query(FindingInvestigation)
+        .filter(FindingInvestigation.finding_id == finding.id)
+        .order_by(FindingInvestigation.created_at.desc())
+        .all()
+    )
+    return {
+        "finding_id": finding.id,
+        "total": len(invs),
+        "items": [serialize_investigation(i) for i in invs],
+    }
+
 

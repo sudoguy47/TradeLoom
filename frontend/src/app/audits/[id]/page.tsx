@@ -18,7 +18,7 @@ import { RuleEngineDiagram } from "@/components/RuleEngineDiagram";
 import { api, API_URL, downloadFile, getToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type {
-  AuditDetail, AuditDocument, ComparisonRow, ExtractedField, Finding, FindingDetail, FindingSeverity,
+  AuditDetail, AuditDocument, BatchInvestigationResponse, ComparisonRow, ExtractedField, Finding, FindingDetail, FindingInvestigation, FindingSeverity,
   GeneratedReport,
 } from "@/lib/types";
 
@@ -911,6 +911,22 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
 }) {
   const [severity, setSeverity] = useState("");
   const [expanded, setExpanded] = useState<string | null>(findings[0]?.id ?? null);
+  const [batchInvestigating, setBatchInvestigating] = useState(false);
+  const [batchMessage, setBatchMessage] = useState<string | null>(null);
+
+  async function handleBatchInvestigate() {
+    setBatchInvestigating(true);
+    setBatchMessage(null);
+    try {
+      const res = await api.post<BatchInvestigationResponse>(`/api/v1/audits/${auditId}/investigate-discrepancies`, { force: false });
+      setBatchMessage(`Pydantic AI investigated ${res.investigated_count} finding(s) (${res.total_tokens_consumed} tokens, ${res.total_latency_ms}ms).`);
+      await onChanged();
+    } catch (e) {
+      setBatchMessage(e instanceof Error ? e.message : "Batch investigation failed.");
+    } finally {
+      setBatchInvestigating(false);
+    }
+  }
 
   const filtered = useMemo(
     () => findings.filter((f) => !severity || f.severity === severity)
@@ -1060,8 +1076,34 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
             </span>
           </button>
         ))}
-        <span className="ml-auto text-[11px] text-muted">Deterministic comparison + rule checks · AI explanation assists, never decides</span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {canEdit && (
+            <button
+              onClick={handleBatchInvestigate}
+              disabled={batchInvestigating}
+              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#1c1e22] px-3 text-[11px] font-medium text-[#f7f8f8] ring-1 ring-inset ring-white/[0.09] transition-colors hover:bg-white/[0.06] disabled:opacity-50"
+            >
+              {batchInvestigating ? (
+                <>
+                  <Spinner className="h-3 w-3" />
+                  <span>Investigating All…</span>
+                </>
+              ) : (
+                <>
+                  <Icons.sparkles width={12} height={12} className="text-[#5e6ad2]" />
+                  <span>Investigate All (Pydantic AI)</span>
+                </>
+              )}
+            </button>
+          )}
+          <span className="text-[11px] text-muted">Deterministic comparison + rule checks · AI explanation assists, never decides</span>
+        </div>
       </div>
+      {batchMessage && (
+        <div className="rounded-md border border-[#5e6ad2]/30 bg-[#5e6ad2]/10 px-3 py-2 text-[11px] text-[#c9cdf5]">
+          {batchMessage}
+        </div>
+      )}
 
       <div className="space-y-3">
         {filtered.map((finding) => (
@@ -1100,6 +1142,9 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onChang
   const [proposedValue, setProposedValue] = useState("");
   const [explanation, setExplanation] = useState("");
   const [correctionType, setCorrectionType] = useState("clarification_request");
+  const [investigation, setInvestigation] = useState<FindingInvestigation | null>(null);
+  const [investigating, setInvestigating] = useState(false);
+  const [investigateError, setInvestigateError] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
     setLoadingDetail(true);
@@ -1111,9 +1156,35 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onChang
     }
   }, [finding.id]);
 
+  const loadInvestigation = useCallback(async () => {
+    try {
+      const inv = await api.get<FindingInvestigation>(`/api/v1/findings/${finding.id}/investigation`);
+      setInvestigation(inv);
+    } catch {
+      setInvestigation(null);
+    }
+  }, [finding.id]);
+
   useEffect(() => {
     if (expanded && !detail) loadDetail().catch(() => undefined);
-  }, [expanded, detail, loadDetail]);
+    if (expanded) loadInvestigation().catch(() => undefined);
+  }, [expanded, detail, loadDetail, loadInvestigation]);
+
+  async function triggerInvestigation(force = false) {
+    setInvestigating(true);
+    setInvestigateError(null);
+    try {
+      const res = await api.post<FindingInvestigation>(`/api/v1/findings/${finding.id}/investigate`, { force });
+      setInvestigation(res);
+      if (res.status === "failed") {
+        setInvestigateError(res.error_message || "Investigation failed.");
+      }
+    } catch (e) {
+      setInvestigateError(e instanceof Error ? e.message : "Investigation failed.");
+    } finally {
+      setInvestigating(false);
+    }
+  }
 
   async function setStatus(status: string) {
     setBusy(true);
@@ -1230,6 +1301,150 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onChang
             <Icons.info width={15} height={15} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span><strong>Suggested action — </strong>{finding.suggested_action}</span>
           </div>
+
+          {/* Pydantic AI Discrepancy Investigation Card */}
+          <div className="mt-3.5 rounded-lg border border-line bg-surface p-4 text-ink">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <div className="flex items-center gap-2">
+                <span className="flex h-5 w-5 items-center justify-center rounded bg-accent/20 text-accent">
+                  <Icons.sparkles width={13} height={13} aria-hidden="true" />
+                </span>
+                <h4 className="text-[13px] font-semibold tracking-[-0.011em] text-ink">AI Discrepancy Investigation</h4>
+                <span className="rounded bg-surface-elevated px-2 py-0.5 text-[10px] font-mono text-muted ring-1 ring-inset ring-line">
+                  Pydantic AI
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {investigation && (
+                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    investigation.status === "completed" ? "bg-ok/15 text-ok"
+                    : investigation.status === "inconclusive" ? "bg-warn/15 text-warn"
+                    : "bg-danger/15 text-danger"
+                  }`}>
+                    {investigation.status === "completed" ? "Grounded Analysis"
+                     : investigation.status === "inconclusive" ? "Inconclusive Evidence"
+                     : "Investigation Failed"}
+                  </span>
+                )}
+                {canEdit && (
+                  <button
+                    onClick={() => triggerInvestigation(!!investigation)}
+                    disabled={investigating}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md bg-interactive px-2.5 text-[11px] font-medium text-ink ring-1 ring-inset ring-line transition-colors hover:bg-white/[0.06] disabled:opacity-50"
+                  >
+                    {investigating ? (
+                      <>
+                        <Spinner className="h-3 w-3" />
+                        <span>Investigating…</span>
+                      </>
+                    ) : (
+                      <>
+                        <Icons.refresh width={11} height={11} className={investigation ? "" : "text-accent"} />
+                        <span>{investigation ? "Re-investigate" : "Investigate with Pydantic AI"}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {investigateError && (
+              <div className="mt-3 rounded-md border border-danger/30 bg-danger/10 p-2.5 text-[11px] text-[#f0a3a3]">
+                {investigateError}
+              </div>
+            )}
+
+            {investigation && investigation.status !== "failed" ? (
+              <div className="mt-3 space-y-3">
+                {/* Diagnostic Certainty Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-elevated px-3 py-2 text-[11px]">
+                  <div className="flex items-center gap-2">
+                    <span className="text-muted">AI Diagnostic Certainty:</span>
+                    <span className="font-mono font-semibold tabular-nums text-ink">
+                      {Math.round((investigation.confidence_score || 0) * 100)}%
+                    </span>
+                    <span className="text-[10px] text-muted">({investigation.is_conclusive ? "Conclusive" : "Inconclusive"})</span>
+                  </div>
+                  <span className="text-[10px] text-muted italic">
+                    Diagnostic assessment only · Deterministic verification remains compliance authority
+                  </span>
+                </div>
+
+                {/* Explanation */}
+                <div>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted">Root Cause Analysis</p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-ink">
+                    {investigation.explanation}
+                  </p>
+                </div>
+
+                {/* Relevant Regulatory Reference */}
+                {investigation.structured_result?.relevant_reference && (
+                  <div className="rounded-md border border-line bg-surface-elevated p-3 text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-info">
+                        {investigation.structured_result.relevant_reference.regulation} {investigation.structured_result.relevant_reference.article}
+                        {investigation.structured_result.relevant_reference.title ? ` — ${investigation.structured_result.relevant_reference.title}` : ""}
+                      </span>
+                      {investigation.structured_result.relevant_reference.chunk_id && (
+                        <span className="font-mono text-[9px] text-muted">
+                          Chunk: {investigation.structured_result.relevant_reference.chunk_id}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1.5 italic text-muted leading-relaxed">
+                      "{investigation.structured_result.relevant_reference.citation_text}"
+                    </p>
+                  </div>
+                )}
+
+                {/* Grounded Evidence Items */}
+                {investigation.structured_result?.evidence && investigation.structured_result.evidence.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted">Verified Document Evidence</p>
+                    <div className="mt-1.5 grid grid-cols-1 gap-2 md:grid-cols-2">
+                      {investigation.structured_result.evidence.map((ev, idx) => (
+                        <div key={idx} className="rounded-md border border-line bg-surface-elevated p-2.5 text-[11px]">
+                          <div className="flex items-center justify-between">
+                            <span className="font-medium text-ink">{ev.filename}</span>
+                            <span className="text-[10px] font-mono text-muted">p.{ev.page}</span>
+                          </div>
+                          <div className="mt-1 font-mono text-[10px] text-muted">Field: {ev.field}</div>
+                          <div className="mt-0.5 font-mono text-[11px] text-info">{ev.value}</div>
+                          <p className="mt-1 text-[10px] text-muted line-clamp-2 italic">"{ev.evidence_text}"</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Suggested Action */}
+                <div className="rounded-md border border-accent/20 bg-accent/5 p-3 text-[11px] leading-relaxed text-[#c9cdf5]">
+                  <strong>Recommended Investigation Action:</strong> {investigation.suggested_review_action}
+                </div>
+
+                {/* Uncertainty Notes if inconclusive */}
+                {investigation.uncertainty_notes && (
+                  <div className="rounded-md border border-warn/30 bg-warn/10 p-2.5 text-[11px] text-[#e3c878]">
+                    <strong>Uncertainty / Missing Evidence:</strong> {investigation.uncertainty_notes}
+                  </div>
+                )}
+
+                {/* Telemetry metadata */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/50 pt-2 text-[10px] font-mono tabular-nums text-muted">
+                  <span>Model: {investigation.provider}/{investigation.model_name}</span>
+                  <span>Tokens: {investigation.prompt_tokens} in / {investigation.completion_tokens} out ({investigation.total_tokens} total)</span>
+                  <span>Latency: {investigation.latency_ms}ms</span>
+                </div>
+              </div>
+            ) : !investigation ? (
+              <div className="mt-2 text-[11px] text-muted">
+                <p>No Pydantic AI investigation generated yet. Click above to run grounded discrepancy analysis.</p>
+              </div>
+            ) : null}
+          </div>
+
 
           {/* Reviewer notes */}
           {finding.reviewer_notes && (

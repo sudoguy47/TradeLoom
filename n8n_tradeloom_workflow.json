@@ -1,0 +1,185 @@
+{
+  "name": "TradeLoom Trade Finance Audit & Discrepancy Notification Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tradeloom-events",
+        "options": {}
+      },
+      "name": "TradeLoom Webhook Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        250,
+        300
+      ],
+      "webhookId": "tradeloom-events-webhook"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Verify TradeLoom HMAC-SHA256 Signature\nconst crypto = require('crypto');\n\nconst headers = items[0].json.headers || {};\nconst signature = headers['x-tradeloom-signature'] || '';\nconst timestamp = headers['x-tradeloom-timestamp'] || '';\nconst secret = $env.N8N_WEBHOOK_SECRET || 'tradeloom-n8n-webhook-secret-change-me';\n\nconst rawBody = JSON.stringify(items[0].json.body);\nconst message = timestamp + '.' + rawBody;\nconst expectedSignature = crypto.createHmac('sha256', secret).update(message).digest('hex');\n\n// Check signature match\nconst isValid = (signature === expectedSignature) || (signature === crypto.createHmac('sha256', secret).update(rawBody).digest('hex'));\n\nitems[0].json.is_authenticated = isValid;\nitems[0].json.verified_at = new Date().toISOString();\n\nif (!isValid) {\n  throw new Error('HMAC signature verification failed - unauthorized TradeLoom event payload');\n}\n\nreturn items;"
+      },
+      "name": "HMAC-SHA256 Signature Verification",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{$json.body.event_type}}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "audit.critical_discrepancy"
+            },
+            {
+              "value2": "audit.review_required"
+            },
+            {
+              "value2": "audit.verification_completed"
+            },
+            {
+              "value2": "audit.processing_failed"
+            }
+          ]
+        }
+      },
+      "name": "Route by Audit Event Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "channel": "#trade-finance-discrepancies",
+        "text": "=:rotating_light: *TradeLoom Critical Trade Discrepancy Alert*\n*Audit Ref:* {{$json.body.reference}}\n*LC Number:* {{$json.body.lc_number}}\n*Severity:* CRITICAL ({{$json.body.findings_summary.critical_count}} issues)\n*Rules Violated:* {{$json.body.rules_cited.join(', ')}}\n*Action:* Presentation cannot be honoured without applicant waiver.",
+        "otherOptions": {}
+      },
+      "name": "Slack Critical Discrepancy Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        1000,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "channel": "#trade-operations",
+        "text": "=:warning: *TradeLoom Auditor Review Required*\n*Audit Ref:* {{$json.body.reference}}\n*Status:* Requires secondary manual verification\n*Pending Items:* {{$json.body.findings_summary.medium_count + $json.body.findings_summary.low_count}} findings flagged.",
+        "otherOptions": {}
+      },
+      "name": "Slack Secondary Review Notice",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        1000,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "http://127.0.0.1:8000/api/v1/webhooks/n8n/ack",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "={\n  \"event_id\": \"{{$json.body.event_id}}\",\n  \"status\": \"acknowledged\",\n  \"delivered_to\": [\"slack\", \"erp\"],\n  \"timestamp\": \"{{new Date().toISOString()}}\"\n}"
+      },
+      "name": "Acknowledge Delivery to TradeLoom API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1250,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "TradeLoom Webhook Intake": {
+      "main": [
+        [
+          {
+            "node": "HMAC-SHA256 Signature Verification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HMAC-SHA256 Signature Verification": {
+      "main": [
+        [
+          {
+            "node": "Route by Audit Event Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Audit Event Type": {
+      "main": [
+        [
+          {
+            "node": "Slack Critical Discrepancy Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack Secondary Review Notice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acknowledge Delivery to TradeLoom API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acknowledge Delivery to TradeLoom API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Critical Discrepancy Alert": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge Delivery to TradeLoom API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Secondary Review Notice": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge Delivery to TradeLoom API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {}
+}
