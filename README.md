@@ -2,18 +2,11 @@
 
 <div align="center">
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-trade--loom--k3h3.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://trade-loom-k3h3.vercel.app)
-[![API Status](https://img.shields.io/badge/Backend_API-tradeloom--ykeh.onrender.com-46E3B7?style=for-the-badge&logo=fastapi&logoColor=black)](https://tradeloom-ykeh.onrender.com/api/v1/health)
-[![API Docs](https://img.shields.io/badge/Swagger_Docs-Interactive_OpenAPI-009688?style=for-the-badge&logo=swagger&logoColor=white)](https://tradeloom-ykeh.onrender.com/docs)
-[![Database](https://img.shields.io/badge/Database-Neon_Serverless_Postgres-00E599?style=for-the-badge&logo=postgresql&logoColor=black)](https://neon.tech)
-
-[![Next.js 14](https://img.shields.io/badge/Next.js-14.2-black?logo=next.js)](https://nextjs.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
-[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python)](https://python.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6?logo=typescript)](https://www.typescriptlang.org/)
-[![MCP Spec](https://img.shields.io/badge/MCP-2024--11--05-blue?logo=anthropic)](https://modelcontextprotocol.io/)
-[![Compliance](https://img.shields.io/badge/Standard-UCP_600_%2B_ISBP_821-success)](#-deterministic-verification-engine-22-rules)
-[![License](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Production_Edge-000000?style=for-the-badge)](https://trade-loom-k3h3.vercel.app)
+[![API Status](https://img.shields.io/badge/API_Status-Online-46E3B7?style=for-the-badge)](https://tradeloom-ykeh.onrender.com/api/v1/health)
+[![Architecture](https://img.shields.io/badge/Architecture-Dual--Brain_Zero--Drift-4F8FF7?style=for-the-badge)](#-system-architecture-the-zero-drift-hybrid-design)
+[![Compliance](https://img.shields.io/badge/Compliance-UCP_600_%2B_ISBP_821-success?style=for-the-badge)](#-deterministic-verification-engine-22-rules)
+[![License](https://img.shields.io/badge/License-Proprietary_All_Rights_Reserved-red.svg?style=for-the-badge)](#-license--intellectual-property)
 
 **Catch document discrepancies before the bank does.**  
 Automated documentary credit examination under ICC UCP 600 and ISBP 821 rules. Built for exporters, RMG manufacturers, commercial banks, and trade finance audit teams.
@@ -49,7 +42,7 @@ TradeLoom features four standalone interactive visual simulators designed to dem
 ---
 
 ### 4. Evidence-Grounded AI Investigation — RAG Architecture
-High-throughput, type-safe diagnostic pipeline orchestrating Pydantic AI agent tools, hybrid lexical + dense vector regulatory retrieval, and programmatic citation grounding.
+High-throughput, type-safe diagnostic pipeline orchestrating proprietary AI agent tools, hybrid lexical + dense vector regulatory retrieval, and programmatic citation grounding.
 
 [![TradeLoom RAG Architecture](docs/assets/rag_architecture.svg)](https://trade-loom-k3h3.vercel.app/rag-architecture.html)
 
@@ -58,9 +51,9 @@ High-throughput, type-safe diagnostic pipeline orchestrating Pydantic AI agent t
 
 #### 🔄 The 5-Stage RAG Pipeline Breakdown:
 1. **Verified Input Finding:** Emitted by TradeLoom's deterministic verification engine. Compliance status and severity remain immutable before AI investigation begins.
-2. **Pydantic AI Investigation Agent:** Orchestrates 4 deterministic tools (`Finding Context`, `Cross-Document Evidence`, `Relevant Regulatory Rules`, `Presentation Document Info`).
-3. **Dual Knowledge Base (RAG):** Indexes verified ICC **UCP 600** and **ISBP 821** corpora, querying via Hybrid Lexical (BM25) and Dense Vector retrieval with Reciprocal Rank Fusion.
-4. **LLM Diagnostic Synthesis:** Synthesizes retrieved regulatory clauses and document spans into a typed Pydantic schema—strictly governed from altering legal compliance rulings.
+2. **TradeLoom AI Investigation Agent:** Orchestrates 4 deterministic tools (`Finding Context`, `Cross-Document Evidence`, `Relevant Regulatory Rules`, `Presentation Document Info`).
+3. **Dual Knowledge Base (RAG):** Indexes verified ICC **UCP 600** and **ISBP 821** corpora, querying via Hybrid Lexical and Dense Vector retrieval with Reciprocal Rank Fusion.
+4. **AI Diagnostic Synthesis:** Synthesizes retrieved regulatory clauses and document spans into a typed schema—strictly governed from altering legal compliance rulings.
 5. **Deterministic Grounding Validator:** Programmatically verifies quoted document spans and regulatory articles against original files; unverified assertions are explicitly flagged as uncertain.
 
 ---
@@ -69,12 +62,12 @@ High-throughput, type-safe diagnostic pipeline orchestrating Pydantic AI agent t
 
 | Component | Target URL | Status & Description |
 |---|---|---|
-| **Web Application (Frontend)** | [trade-loom-k3h3.vercel.app](https://trade-loom-k3h3.vercel.app) | Production Next.js 14 client deployed on **Vercel Global Edge Network**. |
-| **Backend REST API** | [tradeloom-ykeh.onrender.com](https://tradeloom-ykeh.onrender.com) | FastAPI 0.115 engine running on **Render Cloud** in `Ohio (US East)`. |
+| **Web Application (Frontend)** | [trade-loom-k3h3.vercel.app](https://trade-loom-k3h3.vercel.app) | Production web client deployed on high-availability global edge network. |
+| **Backend REST API** | [tradeloom-ykeh.onrender.com](https://tradeloom-ykeh.onrender.com) | Production high-performance asynchronous API service. |
 | **System Health Check** | [/api/v1/health](https://tradeloom-ykeh.onrender.com/api/v1/health) | Real-time endpoint responding `{"ok": true, "service": "tradeloom-api"}` monitored 24/7. |
 | **Interactive OpenAPI Docs** | [/docs](https://tradeloom-ykeh.onrender.com/docs) | Interactive Swagger UI for testing all REST endpoints with JWT authorization. |
 | **Active Ruleset Specification** | [/api/v1/ruleset](https://tradeloom-ykeh.onrender.com/api/v1/ruleset) | Metadata endpoint reporting active UCP 600 + ISBP 821 rule engine version. |
-| **Serverless Database** | Neon PostgreSQL | Highly available serverless PostgreSQL cluster with connection pooling. |
+| **Serverless Database** | Cloud PostgreSQL | Highly available serverless PostgreSQL cluster with connection pooling. |
 
 ### 🔑 Demo Credentials (Ready-to-Use)
 You can explore the live application immediately using the pre-seeded demo organization:
@@ -120,8 +113,8 @@ TradeLoom is architected under a strict principle: **AI suggests and explains; d
                                           ▼
                       ┌────────────────────────────────────────┐
                       │    Ingestion & Extraction Pipeline     │
-                      │  - PyMuPDF (High-speed Digital Vector) │
-                      │  - OpenCV + RapidOCR (Scanned Images)  │
+                      │  - Multi-Format Document Ingestion     │
+                      │  - High-Speed Text & Visual OCR Engine │
                       │  - Entity Classification (7 Doc Types) │
                       └───────────────────┬────────────────────┘
                                           │
@@ -144,7 +137,7 @@ TradeLoom is architected under a strict principle: **AI suggests and explains; d
                   ▼                                               ▼
      ┌────────────────────────┐                     ┌───────────────────────────┐
      │ Discrepancy Findings   │                     │ Grounded AI Investigation │
-     │ - Pass / Fail Verdicts │                     │   (Pydantic AI Diagnostic)│
+     │ - Pass / Fail Verdicts │                     │   (AI Diagnostic Agent)   │
      │ - Severity Class       │                     │ - Root-Cause Analysis     │
      │ - Mathematical Delays  │                     │ - UCP 600 Article Quotes  │
      └────────────┬───────────┘                     │ - Verbatim Evidence Jump  │
@@ -155,10 +148,10 @@ TradeLoom is architected under a strict principle: **AI suggests and explains; d
                                           ▼
                       ┌────────────────────────────────────────┐
                       │      Auditor Workspace & Reports       │
-                      │  - Linear Precision Dark UI (Recharts) │
-                      │  - Cross-Document Matrix (Single-Call) │
+                      │  - High-Precision Responsive Dark UI   │
+                      │  - Cross-Document Matrix Alignment     │
                       │  - Presentation Health Score (0-100%)  │
-                      │  - RFC 4180 CSV / Audit PDF Export     │
+                      │  - Vector Audit Certificate Export     │
                       └────────────────────────────────────────┘
 ```
 
@@ -268,32 +261,17 @@ All endpoints are hosted at `https://tradeloom-ykeh.onrender.com`.
 
 ---
 
-## 🛠️ Technology Stack
+## 🏛️ Proprietary Engineering & Core Capabilities
 
-```
-Frontend:
-├── Framework: Next.js 14.2 (App Router, Server Components + Client Islands)
-├── Language: TypeScript 5.0+
-├── Styling: Tailwind CSS (Linear Precision Dark Obsidian System)
-├── Charts & Data Viz: Recharts 2.15.3 (Declarative SVG, Zero Canvas SSR issues)
-└── HTTP Client: Fetch API with automatic JWT Bearer injection
+TradeLoom is engineered as an enterprise-grade trade compliance intelligence platform combining deterministic rule execution with grounded AI diagnostic intelligence:
 
-Backend:
-├── Framework: FastAPI 0.115+ (ASGI, Async/Await)
-├── Language: Python 3.12
-├── Validation: Pydantic v2 & Pydantic-Settings
-├── ORM & DB: SQLAlchemy 2.0 (QueuePool) + PostgreSQL (Neon Serverless)
-├── PDF & OCR: PyMuPDF (fitz) + RapidOCR ONNX + OpenCV Headless
-├── AI Agent: Pydantic AI 2.71+ (Grounded diagnostic reasoning)
-├── PDF Generation: ReportLab 4.2+ (Vector tabular audit reports)
-└── Protocol: Model Context Protocol (MCP 2.3.0 Streamable HTTP & SSE)
-
-Infrastructure:
-├── Frontend Hosting: Vercel Global Edge Network
-├── Backend Hosting: Render Web Service (Ohio, US East)
-├── Database: Neon Serverless PostgreSQL (Ohio, AWS)
-└── Keep-Alive: UptimeRobot (Zero-sleep 24/7 pinger)
-```
+* **Multi-Format Document Ingestion & Vision Engine:** High-speed document processing supporting digital and scanned trade documents with field-level bounding box and confidence telemetry.
+* **Deterministic Verification Engine:** Zero-drift compliance engine running 22 hardcoded mathematical and legal validation rules under ICC UCP 600 and ISBP 821 standards.
+* **Cross-Document Alignment Matrix:** Single-pass multidimensional field alignment across LC, Commercial Invoice, Packing List, Bill of Lading, and certificates.
+* **Evidence-Grounded AI Diagnostic Agent:** Context-aware investigation subsystem generating verbatim-grounded root-cause analysis without modifying legal compliance findings.
+* **Automated Vector Audit Certificate Generator:** Generates versioned, bank-ready audit certificates in PDF and machine-readable JSON formats.
+* **High-Availability Cloud Edge Architecture:** Global edge-deployed web client backed by high-throughput asynchronous API services and resilient serverless persistence.
+* **Model Context Protocol (MCP) Server:** Standardized enterprise integration layer enabling external AI assistants to securely inspect trade presentations and findings.
 
 ---
 
@@ -328,12 +306,12 @@ npm run dev
 ```
 Open `http://localhost:3000` in your browser.
 
-### 4. Running Backend Unit Tests
+### 4. Running Backend Verification Tests
 ```bash
 cd ../backend
 pytest tests/unit -v
 ```
-All 27 deterministic verification, normalization, matrix, and extraction unit tests pass in `< 0.5s`.
+All deterministic verification, normalization, matrix, and extraction unit tests pass in `< 0.5s`.
 
 ---
 
@@ -348,7 +326,10 @@ For detailed client configuration for Claude Desktop and Cursor, see [docs/MCP_S
 
 ---
 
-## 📄 License & Attribution
+## 📄 License & Intellectual Property
 
-This project is open-source under the [MIT License](LICENSE).  
-Document compliance rules follow the **International Chamber of Commerce (ICC) Uniform Customs and Practice for Documentary Credits (UCP 600)** and the **International Standard Banking Practice (ISBP 821)**.
+**Copyright © 2026 Sreyas Chowhan. All rights reserved.**
+
+TradeLoom is proprietary software. All source code, architecture designs, interactive simulators, and documentation contained in this repository are confidential and proprietary. Unauthorized copying, modification, distribution, public display, reverse engineering, or commercial use without prior written authorization from the copyright holder is strictly prohibited.
+
+Compliance verification logic references standards defined by the **International Chamber of Commerce (ICC) Uniform Customs and Practice for Documentary Credits (UCP 600)** and the **International Standard Banking Practice (ISBP 821)**.
