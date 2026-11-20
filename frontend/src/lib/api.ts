@@ -43,7 +43,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Content-Type", "application/json");
   }
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });
-  if (res.status === 401) handleUnauthorized();
+  if (res.status === 401 && !path.startsWith("/api/v1/auth/")) handleUnauthorized();
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {

@@ -38,6 +38,23 @@ async def lifespan(app: FastAPI):
     os.makedirs(settings.STORAGE_DIR, exist_ok=True)
     os.makedirs(settings.REPORTS_DIR, exist_ok=True)
 
+    # Auto-seed demo data if database is fresh and empty
+    db = SessionLocal()
+    try:
+        from .models import User
+        if db.query(User).count() == 0:
+            logger.info("Lifespan: Fresh database detected, seeding demo data...")
+            try:
+                from .seed import main as seed_main
+                seed_main()
+                logger.info("Lifespan: Demo data successfully seeded!")
+            except Exception as se:
+                logger.error("Lifespan: Failed to auto-seed demo data: %s", se)
+    except Exception as exc:
+        logger.error("Lifespan: Failed checking user count: %s", exc)
+    finally:
+        db.close()
+
     # Recover any audits left hanging from an unexpected shutdown
     db = SessionLocal()
     try:
