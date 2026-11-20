@@ -42,8 +42,8 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         from .models import User
-        if db.query(User).count() == 0:
-            logger.info("Lifespan: Fresh database detected, seeding demo data...")
+        if not db.query(User).filter(User.email == "demo@tradeloom.app").first():
+            logger.info("Lifespan: Demo user missing, seeding demo data...")
             try:
                 from .seed import main as seed_main
                 seed_main()
