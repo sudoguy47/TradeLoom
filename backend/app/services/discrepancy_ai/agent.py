@@ -1,3 +1,9 @@
+# ==============================================================================
+# PROPRIETARY & CONFIDENTIAL — TRADELOOM INTELLECTUAL PROPERTY
+# Copyright (c) 2026 Sreyas Chowhan. All Rights Reserved.
+# Strictly licensed for evaluation/judging purposes only under TradeLoom License.
+# Commercial extraction, reverse engineering, or redistribution is prohibited.
+# ==============================================================================
 """Pydantic AI Agent for Trade Finance Discrepancy Investigation.
 
 Uses typed dependencies (InvestigationDeps), dynamic tool-calling for regulatory RAG

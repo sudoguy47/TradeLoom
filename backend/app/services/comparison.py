@@ -1,3 +1,9 @@
+# ==============================================================================
+# PROPRIETARY & CONFIDENTIAL — TRADELOOM INTELLECTUAL PROPERTY
+# Copyright (c) 2026 Sreyas Chowhan. All Rights Reserved.
+# Strictly licensed for evaluation/judging purposes only under TradeLoom License.
+# Commercial extraction, reverse engineering, or redistribution is prohibited.
+# ==============================================================================
 """Deterministic cross-document comparison engine + UCP 600 / ISBP rule checks.
 
 The rule engine is intentionally independent of any LLM (PRD §10.1).

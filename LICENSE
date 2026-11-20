@@ -1,0 +1,49 @@
+TRADELOOM PROPRIETARY SOURCE-AVAILABLE EVALUATION LICENSE (v1.0)
+Copyright (c) 2026 Sreyas Chowhan. All Rights Reserved.
+
+IMPORTANT: PLEASE READ CAREFULLY BEFORE ACCESSING, REVIEWING, OR RUNNING THE CODE.
+
+1. PROPRIETARY OWNERSHIP & INTELLECTUAL PROPERTY
+This software platform ("TradeLoom"), including but not limited to its architecture,
+source code, deterministic verification engines, trade compliance rules, artificial
+intelligence agent pipelines, document extraction models, user interface designs,
+interactive simulators, and accompanying documentation, is the exclusive proprietary
+intellectual property of Sreyas Chowhan ("Author").
+
+2. PERMITTED EVALUATION USE ONLY
+A limited, revocable, non-exclusive, non-transferable license is hereby granted to
+hackathon organizers, judges, designated evaluators, and academic reviewers solely
+for the purpose of inspecting, assessing, verifying, and testing TradeLoom in
+connection with the "International AI Builders Congress" evaluation process.
+
+3. STRICT PROHIBITIONS & RESTRICTIONS
+Except as explicitly authorized in Section 2 above, NO PERSON OR ENTITY IS PERMITTED TO:
+  (a) Copy, reproduce, redistribute, republish, sublicense, rent, lease, or distribute
+      any portion of this repository, in source or binary form, without express prior
+      written permission from the Author.
+  (b) Exploit this software, its deterministic verification rules, or its trade finance
+      discrepancy detection workflows for commercial purposes, software-as-a-service
+      (SaaS) offerings, or enterprise production deployments.
+  (c) Reverse-engineer, decompile, disassemble, or extract proprietary algorithms, regex
+      normalizers, or system prompts for incorporation into competing products.
+  (d) Ingest, scrape, or utilize any code, schemas, documents, or data contained within
+      this repository for the purpose of training, fine-tuning, or benchmarking
+      artificial intelligence or machine learning models without express authorization.
+  (e) Remove, alter, or obscure any copyright, trademark, or proprietary notices
+      embedded within this repository.
+
+4. NO WARRANTY & "AS-IS" PROVISION
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDER "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF
+THIS SOFTWARE.
+
+5. LEGAL ENFORCEMENT
+Any unauthorized copying, cloning, or commercial use constitutes copyright infringement
+under the Digital Millennium Copyright Act (DMCA), the Berne Convention for the
+Protection of Literary and Artistic Works, and international intellectual property laws,
+and will be subject to immediate legal remedies and statutory damages.
+
+For licensing inquiries or commercial partnership requests, contact:
+Sreyas Chowhan (TradeLoom Platform Founder)

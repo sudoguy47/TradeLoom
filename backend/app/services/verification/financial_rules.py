@@ -1,3 +1,9 @@
+# ==============================================================================
+# PROPRIETARY & CONFIDENTIAL — TRADELOOM INTELLECTUAL PROPERTY
+# Copyright (c) 2026 Sreyas Chowhan. All Rights Reserved.
+# Strictly licensed for evaluation/judging purposes only under TradeLoom License.
+# Commercial extraction, reverse engineering, or redistribution is prohibited.
+# ==============================================================================
 """Financial rules: currency, amount, tolerance, quantity, and weight arithmetic."""
 from decimal import Decimal
 

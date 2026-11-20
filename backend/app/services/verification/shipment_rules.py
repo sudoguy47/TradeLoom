@@ -1,3 +1,9 @@
+# ==============================================================================
+# PROPRIETARY & CONFIDENTIAL — TRADELOOM INTELLECTUAL PROPERTY
+# Copyright (c) 2026 Sreyas Chowhan. All Rights Reserved.
+# Strictly licensed for evaluation/judging purposes only under TradeLoom License.
+# Commercial extraction, reverse engineering, or redistribution is prohibited.
+# ==============================================================================
 """Shipment rules: ports consistency, B/L shipped-on-board date, clean transport document."""
 from ..normalization import similarity
 from .context import (

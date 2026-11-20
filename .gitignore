@@ -71,3 +71,7 @@ backend/storage/
 Thumbs.db
 *.swp
 *.swo
+
+# Confidential Internal Engineering Documentation & Private Audits
+internal_confidential_reports/
+
