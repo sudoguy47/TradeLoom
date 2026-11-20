@@ -24,36 +24,12 @@ DEFAULT_SCHEDULED_END = datetime(2026, 6, 14, 23, 59, 59, tzinfo=timezone.utc)
 
 DEFAULT_TEAM_MEMBERS = [
     {
-        "id": "team-1",
-        "name": "Tahmidul Islam",
-        "role": "Principal Architect & Lead Full-Stack AI Engineer",
-        "email": "tahmid@tradeloom.app",
-        "avatar_url": "/avatars/tahmid.svg",
-        "bio": "Specializes in deterministic compliance engines, Pydantic AI agents, and high-performance trade finance micro-architectures.",
-    },
-    {
-        "id": "team-2",
-        "name": "Dr. Elena Vance",
-        "role": "Chief Trade Compliance Officer & Legal Counsel",
-        "email": "elena.vance@tradeloom.app",
-        "avatar_url": "/avatars/elena.svg",
-        "bio": "20+ years in international documentary credit law. Former advisor on ICC Banking Commission UCP 600 & ISBP 821 revisions.",
-    },
-    {
-        "id": "team-3",
-        "name": "Marcus Sterling",
-        "role": "Principal Backend & Infrastructure Engineer",
-        "email": "marcus.sterling@tradeloom.app",
-        "avatar_url": "/avatars/marcus.svg",
-        "bio": "Engineered RapidOCR acceleration, distributed multi-tenant storage, and resilient n8n webhook event delivery pipelines.",
-    },
-    {
-        "id": "team-4",
-        "name": "Sophia Chen",
-        "role": "Lead Frontend & Design Systems Engineer",
-        "email": "sophia.chen@tradeloom.app",
-        "avatar_url": "/avatars/sophia.svg",
-        "bio": "Architect of the Linear Precision design system. Focused on dense data ergonomics for documentary credit examiners.",
+        "id": "founder-1",
+        "name": "Shreyas Chowhan",
+        "role": "Founder, Lead Architect & Full-Stack AI Engineer",
+        "email": "shreyaschowhan47@gmail.com",
+        "avatar_url": "/avatars/shreyas.svg",
+        "bio": "Founder and lead architect of TradeLoom. Architected the dual-brain deterministic compliance engine, evidence-grounded AI diagnostic investigation workflows, and full-stack high-performance trade finance examination platform.",
     },
 ]
 
@@ -103,8 +79,8 @@ DEFAULT_DOCS_CONTENT = {
         "vision": "To establish TradeLoom as the autonomous, trustless operating standard for all global trade finance and electronic bill of lading verification.",
     },
     "team": {
-        "team_name": "TradeLoom Founding Architecture & Engineering Team",
-        "description": "Cross-disciplinary leaders in trade law, deterministic software engineering, and production AI agents.",
+        "team_name": "TradeLoom Founder & Engineering Leadership",
+        "description": "Architected and engineered by Shreyas Chowhan — combining deterministic trade compliance verification, production AI agents, and high-performance financial systems.",
         "members": DEFAULT_TEAM_MEMBERS,
     },
     "technical_whitepaper": {
@@ -174,6 +150,8 @@ DEFAULT_DOCS_CONTENT = {
 
 def get_or_create_docs_config(db: Session) -> DocsConfiguration:
     """Retrieve existing DocsConfiguration or initialize with default schedule and content."""
+    from sqlalchemy.orm.attributes import flag_modified
+
     cfg = db.query(DocsConfiguration).first()
     if not cfg:
         cfg = DocsConfiguration(
@@ -186,6 +164,16 @@ def get_or_create_docs_config(db: Session) -> DocsConfiguration:
         db.add(cfg)
         db.commit()
         db.refresh(cfg)
+    else:
+        # Guarantee team content always reflects updated founder details
+        current_content = dict(cfg.custom_content) if isinstance(cfg.custom_content, dict) else dict(DEFAULT_DOCS_CONTENT)
+        current_content["team"] = DEFAULT_DOCS_CONTENT["team"]
+        cfg.custom_content = current_content
+        flag_modified(cfg, "custom_content")
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
     return cfg
 
 

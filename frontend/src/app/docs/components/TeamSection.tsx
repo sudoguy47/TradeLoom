@@ -116,7 +116,20 @@ function MemberCard({ member }: { member: TeamMember }) {
   );
 }
 
+const DEFAULT_FALLBACK_MEMBERS: TeamMember[] = [
+  {
+    id: "founder-1",
+    name: "Shreyas Chowhan",
+    role: "Founder, Lead Architect & Full-Stack AI Engineer",
+    email: "shreyaschowhan47@gmail.com",
+    avatar_url: "/avatars/shreyas.svg",
+    bio: "Founder and lead architect of TradeLoom. Architected the dual-brain deterministic compliance engine, evidence-grounded AI diagnostic investigation workflows, and full-stack high-performance trade finance examination platform.",
+  },
+];
+
 export function TeamSection({ teamName, description, members }: TeamSectionProps) {
+  const activeMembers = members && members.length > 0 ? members : DEFAULT_FALLBACK_MEMBERS;
+
   return (
     <section id="team" className="scroll-mt-24">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 border-b border-line pb-4">
@@ -128,24 +141,24 @@ export function TeamSection({ teamName, description, members }: TeamSectionProps
             <span className="text-[11px] font-mono text-muted">YC Pitch Deck · Section 10</span>
           </div>
           <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-ink">
-            {teamName || "TradeLoom Founding Architecture & Engineering Team"}
+            {teamName || "TradeLoom Founder & Engineering Leadership"}
           </h2>
           <p className="mt-1 text-[13px] text-muted max-w-2xl">
             {description ||
-              "Cross-disciplinary team combining 20+ years of international documentary credit law, deterministic software engineering, and production AI agents."}
+              "Architected and engineered by Shreyas Chowhan — combining deterministic trade compliance verification, production AI agents, and high-performance financial systems."}
           </p>
         </div>
         <div className="shrink-0 text-right">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-elevated px-3 py-1 text-[11px] font-mono text-muted">
             <span className="h-1.5 w-1.5 rounded-full bg-[#36b98a]" />
-            4 Core Contributors
+            {activeMembers.length === 1 ? "Founder & Lead Architect" : `${activeMembers.length} Core Contributors`}
           </span>
         </div>
       </div>
 
       {/* Uniform Grid Layout */}
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {members.map((member) => (
+      <div className={`mt-6 ${activeMembers.length === 1 ? "max-w-xl" : "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"}`}>
+        {activeMembers.map((member) => (
           <MemberCard key={member.id} member={member} />
         ))}
       </div>
