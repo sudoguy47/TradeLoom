@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -28,66 +29,90 @@ def dashboard(
 ):
     membership = get_user_org_membership(user, db, org_id=x_organization_id)
     org_id = membership.organization_id
-    audits = db.query(Audit).filter(Audit.organization_id == org_id).all()
-    audit_ids = [a.id for a in audits]
 
-    total = len(audits)
-    completed = sum(1 for a in audits if a.status == "completed")
-    processing = sum(1 for a in audits if a.status in ("processing", "auditing", "uploading"))
-    review_required = sum(1 for a in audits if a.status == "review_required")
-    failed = sum(1 for a in audits if a.status == "failed")
-
-    findings = db.query(Finding).filter(Finding.audit_id.in_(audit_ids)).all() if audit_ids else []
-    open_findings = sum(1 for f in findings if f.status in ("open", "under_review", "confirmed"))
-    discrepancy_findings = sum(1 for f in findings if f.severity in ("critical", "high"))
-
-    status_distribution = {}
-    for a in audits:
-        status_distribution[a.status] = status_distribution.get(a.status, 0) + 1
-
-    recent_audits = sorted(audits, key=lambda a: a.created_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:6]
-    recent_docs = (
-        db.query(Document).filter(Document.audit_id.in_(audit_ids)).order_by(Document.created_at.desc()).limit(6).all()
-        if audit_ids else []
+    # 1. Audit status counts & totals via SQL GROUP BY
+    audit_status_rows = (
+        db.query(Audit.status, func.count(Audit.id))
+        .filter(Audit.organization_id == org_id)
+        .group_by(Audit.status)
+        .all()
     )
-    events = (
-        db.query(AuditEvent).filter(AuditEvent.organization_id == org_id)
-        .order_by(AuditEvent.created_at.desc()).limit(10).all()
+    status_distribution = {s or "draft": cnt for s, cnt in audit_status_rows}
+    total = sum(status_distribution.values())
+    completed = status_distribution.get("completed", 0)
+    processing = sum(status_distribution.get(s, 0) for s in ("processing", "auditing", "uploading"))
+    review_required = status_distribution.get("review_required", 0)
+    failed = status_distribution.get("failed", 0)
+
+    # Subquery for audit IDs in this tenant
+    audit_ids_select = select(Audit.id).where(Audit.organization_id == org_id)
+
+    # 2. Findings counts via SQL GROUP BY
+    findings_by_severity_rows = (
+        db.query(Finding.severity, func.count(Finding.id))
+        .filter(Finding.audit_id.in_(audit_ids_select))
+        .group_by(Finding.severity)
+        .all()
     )
-    audit_ref = {a.id: a.reference for a in audits}
+    findings_by_severity = {s: cnt for s, cnt in findings_by_severity_rows}
 
-    docs = db.query(Document).filter(Document.audit_id.in_(audit_ids)).all() if audit_ids else []
-    comparisons = db.query(ComparisonResult).filter(ComparisonResult.audit_id.in_(audit_ids)).all() if audit_ids else []
+    findings_by_category_rows = (
+        db.query(Finding.category, func.count(Finding.id))
+        .filter(Finding.audit_id.in_(audit_ids_select))
+        .group_by(Finding.category)
+        .all()
+    )
+    findings_by_category = {c: cnt for c, cnt in findings_by_category_rows}
 
-    today = datetime.now(timezone.utc).date()
-    window = [(today - timedelta(days=i)) for i in range(13, -1, -1)]
-    per_day = Counter(a.created_at.date().isoformat() for a in audits if a.created_at)
-    activity_series = [
-        {"date": d.isoformat(), "label": d.strftime("%d %b"), "audits": per_day.get(d.isoformat(), 0)}
-        for d in window
-    ]
+    findings_by_status_rows = (
+        db.query(Finding.status, func.count(Finding.id))
+        .filter(Finding.audit_id.in_(audit_ids_select))
+        .group_by(Finding.status)
+        .all()
+    )
+    findings_by_status = {st: cnt for st, cnt in findings_by_status_rows}
 
-    durations = []
-    for a in audits:
-        if a.completed_at and a.created_at:
-            started = a.created_at.replace(tzinfo=None) if a.created_at.tzinfo else a.created_at
-            finished = a.completed_at.replace(tzinfo=None) if a.completed_at.tzinfo else a.completed_at
-            if finished >= started:
-                durations.append((finished - started).total_seconds())
-    avg_completion_seconds = round(sum(durations) / len(durations), 1) if durations else None
+    open_findings = sum(findings_by_status.get(st, 0) for st in ("open", "under_review", "confirmed"))
+    discrepancy_findings = findings_by_severity.get("critical", 0) + findings_by_severity.get("high", 0)
 
-    docs_by_status = Counter(d.status for d in docs)
-    docs_by_type = Counter(d.document_type for d in docs)
-    doc_success = round((docs_by_status.get("processed", 0) / len(docs)) * 100, 1) if docs else None
+    # 3. Documents counts via SQL GROUP BY
+    docs_by_status_rows = (
+        db.query(Document.status, func.count(Document.id))
+        .filter(Document.audit_id.in_(audit_ids_select))
+        .group_by(Document.status)
+        .all()
+    )
+    docs_by_status = {s: cnt for s, cnt in docs_by_status_rows}
+    total_docs = sum(docs_by_status.values())
+    doc_success = round((docs_by_status.get("processed", 0) / total_docs) * 100, 1) if total_docs else None
 
-    findings_by_severity = Counter(f.severity for f in findings)
-    findings_by_category = Counter(f.category for f in findings)
-    findings_by_status = Counter(f.status for f in findings)
-    comparison_by_result = Counter(c.result for c in comparisons)
+    docs_by_type_rows = (
+        db.query(Document.document_type, func.count(Document.id))
+        .filter(Document.audit_id.in_(audit_ids_select))
+        .group_by(Document.document_type)
+        .all()
+    )
+    docs_by_type = {dt: cnt for dt, cnt in docs_by_type_rows}
 
-    rule_stats: dict[str, Counter] = {}
-    for c in comparisons:
-        rule_stats.setdefault(c.comparison_id, Counter())[c.result] += 1
+    # 4. Comparison Results counts via SQL GROUP BY
+    comparison_by_result_rows = (
+        db.query(ComparisonResult.result, func.count(ComparisonResult.id))
+        .filter(ComparisonResult.audit_id.in_(audit_ids_select))
+        .group_by(ComparisonResult.result)
+        .all()
+    )
+    comparison_by_result = {r: cnt for r, cnt in comparison_by_result_rows}
+
+    rule_stats_rows = (
+        db.query(ComparisonResult.comparison_id, ComparisonResult.result, func.count(ComparisonResult.id))
+        .filter(ComparisonResult.audit_id.in_(audit_ids_select))
+        .group_by(ComparisonResult.comparison_id, ComparisonResult.result)
+        .all()
+    )
+    rule_stats: dict[str, dict[str, int]] = {}
+    for rid, rres, rcnt in rule_stats_rows:
+        rule_stats.setdefault(rid, {})[rres] = rcnt
+
     rule_performance = [
         {
             "rule_id": rid,
@@ -100,6 +125,59 @@ def dashboard(
         }
         for rid, counts in sorted(rule_stats.items())
     ]
+
+    # 5. Recent entities (ordered and limited directly in SQL)
+    recent_audits = (
+        db.query(Audit)
+        .filter(Audit.organization_id == org_id)
+        .order_by(Audit.created_at.desc())
+        .limit(6)
+        .all()
+    )
+    recent_docs = (
+        db.query(Document)
+        .filter(Document.audit_id.in_(audit_ids_select))
+        .order_by(Document.created_at.desc())
+        .limit(6)
+        .all()
+    )
+    events = (
+        db.query(AuditEvent)
+        .filter(AuditEvent.organization_id == org_id)
+        .order_by(AuditEvent.created_at.desc())
+        .limit(10)
+        .all()
+    )
+
+    # Reference lookup for recent docs & events
+    needed_audit_ids = list({d.audit_id for d in recent_docs} | {e.audit_id for e in events if e.audit_id})
+    audit_ref = {}
+    if needed_audit_ids:
+        for a_id, a_ref in db.query(Audit.id, Audit.reference).filter(Audit.id.in_(needed_audit_ids)).all():
+            audit_ref[a_id] = a_ref
+
+    # 6. Activity series & duration (projecting only lightweight timestamp columns)
+    audit_dates = (
+        db.query(Audit.created_at, Audit.completed_at)
+        .filter(Audit.organization_id == org_id)
+        .all()
+    )
+    today = datetime.now(timezone.utc).date()
+    window = [(today - timedelta(days=i)) for i in range(13, -1, -1)]
+    per_day = Counter(ad.created_at.date().isoformat() for ad in audit_dates if ad.created_at)
+    activity_series = [
+        {"date": d.isoformat(), "label": d.strftime("%d %b"), "audits": per_day.get(d.isoformat(), 0)}
+        for d in window
+    ]
+
+    durations = []
+    for ad in audit_dates:
+        if ad.completed_at and ad.created_at:
+            started = ad.created_at.replace(tzinfo=None) if ad.created_at.tzinfo else ad.created_at
+            finished = ad.completed_at.replace(tzinfo=None) if ad.completed_at.tzinfo else ad.completed_at
+            if finished >= started:
+                durations.append((finished - started).total_seconds())
+    avg_completion_seconds = round(sum(durations) / len(durations), 1) if durations else None
     return {
         "totals": {
             "audits": total,

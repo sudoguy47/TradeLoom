@@ -27,6 +27,12 @@ export const IMPLEMENTED_RULES: { id: string; category: string; field: string; t
   { id: "DAT-001", category: "date", field: "invoice_date", title: "Invoice date must fall within LC validity", rule: "UCP 600 Art. 6(d)(i); LC validity window", severity: "medium" },
   { id: "DAT-002", category: "date", field: "expiry_date", title: "LC expiry must be on/after latest shipment date", rule: "UCP 600 Art. 6(d)(i); LC condition", severity: "high" },
   { id: "SHP-001", category: "shipment", field: "port_of_loading", title: "Ports of loading/discharge recorded from LC", rule: "LC condition — ports of loading/discharge", severity: "informational" },
+  { id: "SHP-002", category: "shipment", field: "shipped_on_board_date", title: "B/L shipped on board date must not be later than LC latest shipment date", rule: "UCP 600 Art. 20(a)(ii)", severity: "critical" },
+  { id: "SHP-003", category: "shipment", field: "clean_on_board_status", title: "Transport document must be clean on board without claused notations", rule: "UCP 600 Art. 27", severity: "critical" },
+  { id: "INS-001", category: "insurance", field: "insured_amount", title: "Insurance cover must be at least 110% of CIF/CIP value in credit currency", rule: "UCP 600 Art. 28(f)(ii), Art. 28(a)", severity: "critical" },
+  { id: "INS-002", category: "insurance", field: "effective_date", title: "Insurance effective date must not be later than shipment date", rule: "UCP 600 Art. 28(e)", severity: "critical" },
+  { id: "COO-001", category: "document", field: "country_of_origin", title: "Certificate of Origin country must correspond with presentation", rule: "ISBP 821 para L1; UCP 600 Art. 14", severity: "high" },
+  { id: "ISP-001", category: "document", field: "conformity_statement", title: "Inspection certificate must certify conformity without adverse notation", rule: "ISBP 821; UCP 600 Art. 14", severity: "critical" },
 ];
 
 const CONTEXTUAL_RULES: { id: string; context: string }[] = [
@@ -38,9 +44,15 @@ const CONTEXTUAL_RULES: { id: string; context: string }[] = [
   { id: "PRT-002", context: "Packing list exporter matched with the same normalization" },
   { id: "PRT-003", context: "Buyer matched against applicant with the same normalization" },
   { id: "DAT-002", context: "Expiry vs latest-shipment temporal reasoning (both parsed to absolute dates)" },
+  { id: "SHP-002", context: "B/L shipped on board date compared against LC field 44C; on board notation parsed" },
+  { id: "SHP-003", context: "Clean notation verified; defect or damaged packaging clauses flagged" },
+  { id: "INS-001", context: "110% CIF calculation verified against invoice total; credit currency verified" },
+  { id: "INS-002", context: "Insurance effective date verified on or prior to B/L on board date" },
+  { id: "COO-001", context: "Origin country matched against credit and invoice origin criteria" },
+  { id: "ISP-001", context: "Conformity statements inspected for adverse or failing inspection results" },
 ];
 
-const CATEGORY_FILTERS = ["all", "financial", "goods", "party", "reference", "date", "shipment"] as const;
+const CATEGORY_FILTERS = ["all", "financial", "goods", "party", "reference", "date", "shipment", "insurance", "document"] as const;
 
 const RESULT_TONE: Record<string, string> = {
   pass: "text-ok",

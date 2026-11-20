@@ -1,4 +1,6 @@
 """Audit CRUD, run pipeline, status and results with strict multi-tenant authorization."""
+import csv
+import io
 import logging
 import shutil
 from datetime import datetime, timezone
@@ -6,6 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -165,6 +168,25 @@ def get_audit(audit_id: str, user: User = Depends(get_current_user), db: Session
     lc = db.query(LetterOfCredit).filter(LetterOfCredit.audit_id == audit.id).first()
     severity_counts = {s: sum(1 for f in findings if f.severity == s) for s in ["critical", "high", "medium", "low", "informational"]}
     status_counts = {s: sum(1 for f in findings if f.status == s) for s in ["open", "under_review", "confirmed", "false_positive", "resolved", "waived", "closed"]}
+
+    # Deterministic Compliance & Presentation Health Scoring (PRD §10 / UCP 600)
+    open_critical = sum(1 for f in findings if f.status in ("open", "under_review", "confirmed") and f.severity == "critical")
+    open_high = sum(1 for f in findings if f.status in ("open", "under_review", "confirmed") and f.severity == "high")
+    open_medium = sum(1 for f in findings if f.status in ("open", "under_review", "confirmed") and f.severity == "medium")
+    open_low = sum(1 for f in findings if f.status in ("open", "under_review", "confirmed") and f.severity == "low")
+    unconfirmed_docs = sum(1 for d in documents if d.classification_status == "needs_review")
+
+    penalty = (open_critical * 25) + (open_high * 15) + (open_medium * 5) + (open_low * 2) + (unconfirmed_docs * 10)
+    health_score = max(0, 100 - penalty)
+    if health_score >= 90 and open_critical == 0 and open_high == 0:
+        compliance_grade, compliance_label = "A", "Clean Presentation"
+    elif health_score >= 70 and open_critical == 0:
+        compliance_grade, compliance_label = "B", "Review Required"
+    elif health_score >= 50:
+        compliance_grade, compliance_label = "C", "Discrepancy Risk"
+    else:
+        compliance_grade, compliance_label = "D", "Critical Non-Compliance"
+
     return {
         **_serialize_audit(audit),
         "documents": [
@@ -185,7 +207,14 @@ def get_audit(audit_id: str, user: User = Depends(get_current_user), db: Session
             "total": len(findings),
             "open": sum(1 for f in findings if f.status == "open"),
             "unresolved": sum(1 for f in findings if f.status in ("open", "under_review", "confirmed")),
-            "by_severity": severity_counts, "by_status": status_counts,
+            "by_severity": severity_counts,
+            "by_status": status_counts,
+            "health_score": health_score,
+            "compliance_grade": compliance_grade,
+            "compliance_label": compliance_label,
+            "open_critical": open_critical,
+            "open_high": open_high,
+            "unconfirmed_docs": unconfirmed_docs,
         },
         "events": [
             {"id": e.id, "event_type": e.event_type, "message": e.message, "actor_name": e.actor_name,
@@ -342,4 +371,269 @@ async def batch_investigate_audit_discrepancies(
     """
     force = payload.force if payload else False
     return await investigate_audit_discrepancies_async(db, audit_id, user, force=force)
+
+
+MATRIX_TYPE_ORDER = [
+    "lc",
+    "commercial_invoice",
+    "packing_list",
+    "bill_of_lading",
+    "certificate_of_origin",
+    "insurance_certificate",
+    "inspection_certificate",
+    "other",
+]
+MATRIX_TYPE_LABEL = {
+    "lc": "LC",
+    "commercial_invoice": "Invoice",
+    "packing_list": "Packing List",
+    "bill_of_lading": "B/L",
+    "certificate_of_origin": "COO",
+    "insurance_certificate": "Insurance",
+    "inspection_certificate": "Inspection",
+    "other": "Other",
+}
+MATRIX_FIELD_PRIORITY = [
+    "currency",
+    "total_amount",
+    "quantity",
+    "unit",
+    "unit_price",
+    "goods_description",
+    "lc_reference",
+    "invoice_date",
+    "issue_date",
+    "expiry_date",
+    "latest_shipment_date",
+    "port_of_loading",
+    "port_of_discharge",
+    "beneficiary",
+    "applicant",
+    "issuing_bank",
+    "gross_weight",
+    "net_weight",
+    "gross_value",
+    "incoterm",
+]
+
+
+def _norm_cmp(v: str) -> str:
+    return " ".join((v or "").strip().lower().split())
+
+
+@router.get("/audits/{audit_id}/comparison-matrix")
+def get_comparison_matrix(
+    audit_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Consolidated cross-document field comparison matrix.
+
+    Aggregates all extracted fields across document types in a single query,
+    eliminating client-side N+1 requests and resolving match/mismatch states.
+    """
+    audit, _ = verify_audit_access(db, user, audit_id, min_role="viewer")
+    docs = (
+        db.query(Document)
+        .filter(Document.audit_id == audit.id)
+        .order_by(Document.created_at)
+        .all()
+    )
+    if not docs:
+        return {
+            "audit_id": audit.id,
+            "columns": [],
+            "rows": [],
+            "counts": {"match": 0, "mismatch": 0, "partial": 0, "missing": 0},
+            "total_fields": 0,
+        }
+
+    doc_ids = [d.id for d in docs]
+    extracted = (
+        db.query(ExtractedField)
+        .filter(ExtractedField.document_id.in_(doc_ids))
+        .all()
+    )
+
+    fields_by_doc: dict[str, list[ExtractedField]] = {}
+    for f in extracted:
+        fields_by_doc.setdefault(f.document_id, []).append(f)
+
+    # Determine present columns in canonical order
+    present_types = {d.document_type for d in docs}
+    ordered_types = [t for t in MATRIX_TYPE_ORDER if t in present_types]
+    for t in sorted(present_types - set(MATRIX_TYPE_ORDER)):
+        ordered_types.append(t)
+
+    doc_by_type = {}
+    for t in ordered_types:
+        d = next((x for x in docs if x.document_type == t), None)
+        if d:
+            doc_by_type[t] = d
+
+    columns = [
+        {
+            "document_type": t,
+            "label": MATRIX_TYPE_LABEL.get(t, t.replace("_", " ").title()),
+            "document_id": doc_by_type[t].id,
+            "original_filename": doc_by_type[t].original_filename,
+            "classification_status": doc_by_type[t].classification_status,
+            "status": doc_by_type[t].status,
+        }
+        for t in ordered_types
+        if t in doc_by_type
+    ]
+
+    all_field_names = sorted(
+        list({f.field for f in extracted}),
+        key=lambda name: (
+            MATRIX_FIELD_PRIORITY.index(name)
+            if name in MATRIX_FIELD_PRIORITY
+            else 999,
+            name,
+        ),
+    )
+
+    rows = []
+    counts = {"match": 0, "mismatch": 0, "partial": 0, "missing": 0}
+
+    for fname in all_field_names:
+        cells = {}
+        for col in columns:
+            d_id = col["document_id"]
+            dtype = col["document_type"]
+            f = next((x for x in fields_by_doc.get(d_id, []) if x.field == fname), None)
+            if f:
+                val = f.normalized_value or f.raw_value or ""
+                cells[dtype] = {
+                    "field_id": f.id,
+                    "value": val,
+                    "raw_value": f.raw_value,
+                    "normalized_value": f.normalized_value,
+                    "confidence": f.confidence,
+                    "page": f.page,
+                    "evidence_text": f.evidence_text,
+                    "verification_status": f.verification_status,
+                }
+            else:
+                cells[dtype] = None
+
+        filled_vals = [
+            cells[c["document_type"]]["value"]
+            for c in columns
+            if cells[c["document_type"]]
+            and cells[c["document_type"]]["value"].strip()
+        ]
+        norm_set = {_norm_cmp(v) for v in filled_vals}
+
+        if not filled_vals:
+            state = "missing"
+        elif len(norm_set) > 1:
+            state = "mismatch"
+        elif len(filled_vals) < len(columns):
+            state = "partial"
+        else:
+            state = "match"
+
+        counts[state] += 1
+        rows.append({
+            "field": fname,
+            "field_label": fname.replace("_", " ").title(),
+            "state": state,
+            "cells": cells,
+        })
+
+    return {
+        "audit_id": audit.id,
+        "columns": columns,
+        "rows": rows,
+        "counts": counts,
+        "total_fields": len(rows),
+    }
+
+
+@router.get("/audits/{audit_id}/findings/export")
+def export_audit_findings(
+    audit_id: str,
+    format: Optional[str] = Query(default="csv", pattern="^(csv|json)$"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Export findings register for an audit in CSV or JSON format.
+
+    Enables external verification, trade counterparty communication,
+    and banking discrepancy resolution tracking.
+    """
+    audit, _ = verify_audit_access(db, user, audit_id, min_role="viewer")
+    findings = (
+        db.query(Finding)
+        .filter(Finding.audit_id == audit.id)
+        .order_by(Finding.created_at.asc())
+        .all()
+    )
+
+    if format == "json":
+        return {
+            "audit_reference": audit.reference,
+            "total": len(findings),
+            "findings": [
+                {
+                    "id": f.id,
+                    "category": f.category,
+                    "title": f.title,
+                    "severity": f.severity,
+                    "status": f.status,
+                    "rule_reference": f.rule_reference,
+                    "expected_value": f.expected_value,
+                    "actual_value": f.actual_value,
+                    "difference": f.difference,
+                    "suggested_action": f.suggested_action,
+                    "reviewer_notes": f.reviewer_notes or "",
+                    "created_at": f.created_at.isoformat() if f.created_at else None,
+                }
+                for f in findings
+            ],
+        }
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "Finding ID",
+        "Audit Reference",
+        "Severity",
+        "Status",
+        "Category",
+        "Title",
+        "Rule Reference",
+        "Expected Value",
+        "Actual Value",
+        "Difference",
+        "Suggested Action",
+        "Reviewer Notes",
+        "Created At",
+    ])
+    for f in findings:
+        writer.writerow([
+            f.id,
+            audit.reference,
+            f.severity,
+            f.status,
+            f.category,
+            f.title,
+            f.rule_reference,
+            f.expected_value,
+            f.actual_value,
+            f.difference,
+            f.suggested_action,
+            f.reviewer_notes or "",
+            f.created_at.isoformat() if f.created_at else "",
+        ])
+
+    output.seek(0)
+    filename = f"TradeLoom_{audit.reference}_findings.csv"
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 

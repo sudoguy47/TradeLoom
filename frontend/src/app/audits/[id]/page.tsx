@@ -61,6 +61,7 @@ function AuditWorkspace() {
   const [fieldStats, setFieldStats] = useState<FieldStats | null>(null);
   const [extractionByDoc, setExtractionByDoc] = useState<Record<string, ExtractionSummary>>({});
   const [focusDocId, setFocusDocId] = useState<string | null>(null);
+  const [focusPage, setFocusPage] = useState<number | null>(null);
 
   const comparisonCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -263,19 +264,31 @@ function AuditWorkspace() {
             <OverviewTab audit={audit} comparisonCounts={comparisonCounts} onGoFindings={() => setTab("findings")} onGoDocuments={() => setTab("documents")} />
           )}
           {tab === "documents" && (
-            <DocumentsTab audit={audit} canEdit={canEdit} onChanged={loadAudit} focusDocId={focusDocId} extractionByDoc={extractionByDoc} findings={findings} onFocusDoc={setFocusDocId} onOpenExtraction={(docId) => { setFocusDocId(docId); setTab("extraction"); }} />
+            <DocumentsTab audit={audit} canEdit={canEdit} onChanged={loadAudit} focusDocId={focusDocId} extractionByDoc={extractionByDoc} findings={findings} onFocusDoc={setFocusDocId} onOpenExtraction={(docId) => { setFocusDocId(docId); setFocusPage(null); setTab("extraction"); }} />
           )}
           {tab === "extraction" && (
-            <ExtractionTab audit={audit} canEdit={canEdit} initialDocId={focusDocId} onChanged={() => audit && loadExtractionSummaries(audit.documents)} />
+            <ExtractionTab audit={audit} canEdit={canEdit} initialDocId={focusDocId} initialPage={focusPage} onChanged={() => audit && loadExtractionSummaries(audit.documents)} />
           )}
           {tab === "comparison" && (
-            <CrossDocumentComparison documents={audit.documents} />
+            <CrossDocumentComparison auditId={audit.id} documents={audit.documents} />
           )}
           {tab === "rules" && (
             <RuleEngineDiagram comparisonRows={comparisons} />
           )}
           {tab === "findings" && (
-            <FindingsTab auditId={auditId} findings={findings} documents={audit.documents} canEdit={canEdit} canApprove={canApprove} onChanged={async () => { await loadFindings(); await loadAudit(); await loadResults(); }} />
+            <FindingsTab
+              auditId={auditId}
+              findings={findings}
+              documents={audit.documents}
+              canEdit={canEdit}
+              canApprove={canApprove}
+              onNavigateEvidence={(docId, pageNo) => {
+                setFocusDocId(docId);
+                setFocusPage(pageNo);
+                setTab("extraction");
+              }}
+              onChanged={async () => { await loadFindings(); await loadAudit(); await loadResults(); }}
+            />
           )}
           {tab === "report" && (
             <ReportTab auditId={auditId} auditStatus={audit.status} canEdit={canEdit} audit={audit} comparisonCounts={comparisonCounts} fieldStats={fieldStats} />
@@ -329,6 +342,51 @@ function OverviewTab({ audit, comparisonCounts, onGoFindings, onGoDocuments }: {
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">
       <div className="space-y-5 xl:col-span-3">
+        {/* Presentation Health Score (Deterministic UCP 600 Assessment) */}
+        {audit.findings_summary?.health_score != null && (
+          <section className="card p-5 border-l-4" style={{
+            borderLeftColor: audit.findings_summary.compliance_grade === "A" ? "#4cb782" : audit.findings_summary.compliance_grade === "B" ? "#d7a642" : "#eb5757"
+          }}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-[0.1em] text-muted">Presentation Health Assessment</p>
+                <div className="mt-1.5 flex items-center gap-3">
+                  <span className={`inline-flex h-9 w-9 items-center justify-center rounded-md font-mono text-[17px] font-bold ${
+                    audit.findings_summary.compliance_grade === "A" ? "bg-ok/15 text-ok border border-ok/30" :
+                    audit.findings_summary.compliance_grade === "B" ? "bg-warn/15 text-warn border border-warn/30" :
+                    "bg-danger/15 text-danger border border-danger/30"
+                  }`}>
+                    {audit.findings_summary.compliance_grade}
+                  </span>
+                  <div>
+                    <h3 className="text-[15px] font-semibold tracking-[-0.011em] text-ink">{audit.findings_summary.compliance_label}</h3>
+                    <p className="text-[11px] text-muted">Deterministic readiness score before bank submission</p>
+                  </div>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-[26px] font-semibold tabular-nums text-ink">{audit.findings_summary.health_score}<span className="text-[15px] text-muted">%</span></span>
+              </div>
+            </div>
+
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-interactive">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${audit.findings_summary.health_score}%`,
+                  background: audit.findings_summary.compliance_grade === "A" ? "#4cb782" : audit.findings_summary.compliance_grade === "B" ? "#d7a642" : "#eb5757"
+                }}
+              />
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-muted">
+              <span>Critical discrepancies: <strong className="tabular-nums text-ink">{audit.findings_summary.open_critical ?? 0}</strong></span>
+              <span>High discrepancies: <strong className="tabular-nums text-ink">{audit.findings_summary.open_high ?? 0}</strong></span>
+              <span>Unconfirmed doc types: <strong className="tabular-nums text-ink">{audit.findings_summary.unconfirmed_docs ?? 0}</strong></span>
+            </div>
+          </section>
+        )}
+
         {/* Transaction overview */}
         <section className="card p-5">
           <h2 className="text-[14px] font-semibold text-ink">Transaction Overview</h2>
@@ -617,7 +675,7 @@ function DocumentsTab({ audit, canEdit, onChanged, focusDocId, extractionByDoc, 
 /* Extraction tab — Document Intelligence Viewer                       */
 /* ------------------------------------------------------------------ */
 
-function ExtractionTab({ audit, canEdit, initialDocId, onChanged }: { audit: AuditDetail; canEdit: boolean; initialDocId?: string | null; onChanged?: () => void }) {
+function ExtractionTab({ audit, canEdit, initialDocId, initialPage, onChanged }: { audit: AuditDetail; canEdit: boolean; initialDocId?: string | null; initialPage?: number | null; onChanged?: () => void }) {
   const [selectedDocId, setSelectedDocId] = useState<string | null>(initialDocId ?? audit.documents[0]?.id ?? null);
   const [fields, setFields] = useState<ExtractedField[]>([]);
   const [verified, setVerified] = useState(0);
@@ -625,7 +683,8 @@ function ExtractionTab({ audit, canEdit, initialDocId, onChanged }: { audit: Aud
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [saving, setSaving] = useState(false);
-  const [page, setPage] = useState<number | "all">("all");
+  const [page, setPage] = useState<number | "all">(initialPage && initialPage > 0 ? initialPage : "all");
+  const [confidenceFilter, setConfidenceFilter] = useState<"all" | "unverified" | "low_confidence">("all");
   const [docUrl, setDocUrl] = useState<string | null>(null);
   const [docUrlFailed, setDocUrlFailed] = useState(false);
   const [zoom, setZoom] = useState(100);
@@ -635,6 +694,12 @@ function ExtractionTab({ audit, canEdit, initialDocId, onChanged }: { audit: Aud
   useEffect(() => {
     if (initialDocId) setSelectedDocId(initialDocId);
   }, [initialDocId]);
+
+  useEffect(() => {
+    if (initialPage != null && initialPage > 0) {
+      setPage(initialPage);
+    }
+  }, [initialPage]);
 
   const load = useCallback(async (docId: string) => {
     setLoading(true);
@@ -717,10 +782,15 @@ function ExtractionTab({ audit, canEdit, initialDocId, onChanged }: { audit: Aud
     () => Array.from(new Set(fields.map((f) => f.page))).filter((p) => p > 0).sort((a, b) => a - b),
     [fields]
   );
-  const visibleFields = useMemo(
-    () => (page === "all" ? fields : fields.filter((f) => f.page === page)),
-    [fields, page]
-  );
+  const visibleFields = useMemo(() => {
+    let list = page === "all" ? fields : fields.filter((f) => f.page === page);
+    if (confidenceFilter === "unverified") {
+      list = list.filter((f) => f.verification_status === "pending");
+    } else if (confidenceFilter === "low_confidence") {
+      list = list.filter((f) => f.confidence < 0.75);
+    }
+    return list;
+  }, [fields, page, confidenceFilter]);
 
   if (audit.documents.length === 0) {
     return <EmptyState title="Nothing to extract yet" hint="Upload documents first, then run the audit to extract fields." />;
@@ -832,6 +902,40 @@ function ExtractionTab({ audit, canEdit, initialDocId, onChanged }: { audit: Aud
               </button>
             )}
           </div>
+
+          {/* Confidence Triage Strip */}
+          {fields.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-surface-elevated/40 px-4 py-2 text-[10px]">
+              <span className="text-muted/80">Triage:</span>
+              <button
+                type="button"
+                onClick={() => setConfidenceFilter("all")}
+                className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  confidenceFilter === "all" ? "bg-accent text-white" : "text-muted hover:text-ink"
+                }`}
+              >
+                All ({fields.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfidenceFilter(confidenceFilter === "unverified" ? "all" : "unverified")}
+                className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  confidenceFilter === "unverified" ? "bg-warn text-surface" : "text-warn hover:underline"
+                }`}
+              >
+                Unverified ({fields.filter((f) => f.verification_status === "pending").length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfidenceFilter(confidenceFilter === "low_confidence" ? "all" : "low_confidence")}
+                className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  confidenceFilter === "low_confidence" ? "bg-danger text-white" : "text-[#f0a3a3] hover:underline"
+                }`}
+              >
+                Low Conf &lt;75% ({fields.filter((f) => f.confidence < 0.75).length})
+              </button>
+            </div>
+          )}
           {loading ? (
             <div className="flex justify-center py-14"><Spinner className="h-6 w-6" /></div>
           ) : fields.length === 0 ? (
@@ -901,18 +1005,32 @@ const SEVERITY_FILTERS: { value: string; label: string }[] = [
   { value: "informational", label: "Informational" },
 ];
 
-function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChanged }: {
+function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onNavigateEvidence, onChanged }: {
   auditId: string;
   findings: Finding[];
   documents: AuditDocument[];
   canEdit: boolean;
   canApprove: boolean;
+  onNavigateEvidence?: (documentId: string, page: number) => void;
   onChanged: () => Promise<void>;
 }) {
   const [severity, setSeverity] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [docFilter, setDocFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(findings[0]?.id ?? null);
   const [batchInvestigating, setBatchInvestigating] = useState(false);
   const [batchMessage, setBatchMessage] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  async function handleExportCsv() {
+    setExporting(true);
+    try {
+      await downloadFile(`/api/v1/audits/${auditId}/findings/export?format=csv`, `audit-${auditId.slice(0, 8)}-findings.csv`);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function handleBatchInvestigate() {
     setBatchInvestigating(true);
@@ -928,11 +1046,36 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
     }
   }
 
-  const filtered = useMemo(
-    () => findings.filter((f) => !severity || f.severity === severity)
-      .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)),
-    [findings, severity]
-  );
+  const filtered = useMemo(() => {
+    return findings
+      .filter((f) => {
+        if (severity && f.severity !== severity) return false;
+        if (categoryFilter && f.category !== categoryFilter) return false;
+        if (docFilter) {
+          if (docFilter === "unassigned") {
+            if ((f.related_documents || []).length > 0) return false;
+          } else {
+            const hasDoc = (f.related_documents || []).some(
+              (rd) => rd.document_id === docFilter || rd.filename === docFilter
+            );
+            if (!hasDoc) return false;
+          }
+        }
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const match =
+            f.title.toLowerCase().includes(q) ||
+            f.description.toLowerCase().includes(q) ||
+            f.rule_reference.toLowerCase().includes(q) ||
+            f.category.toLowerCase().includes(q) ||
+            f.expected_value.toLowerCase().includes(q) ||
+            f.actual_value.toLowerCase().includes(q);
+          if (!match) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+  }, [findings, severity, categoryFilter, docFilter, searchQuery]);
 
   const severityData = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -943,7 +1086,9 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
   const categoryData = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const f of findings) counts[f.category] = (counts[f.category] ?? 0) + 1;
-    return Object.entries(counts).map(([category, count]) => ({ category: humanize(category), count })).sort((a, b) => a.count - b.count);
+    return Object.entries(counts)
+      .map(([category, count]) => ({ category: humanize(category), rawCategory: category, count }))
+      .sort((a, b) => a.count - b.count);
   }, [findings]);
 
   const documentData = useMemo(() => {
@@ -956,11 +1101,12 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
       for (const rd of docs) counts.set(rd.document_id, (counts.get(rd.document_id) ?? 0) + 1);
     }
     const rows = [...counts.entries()].map(([id, count]) => ({
+      docId: id,
       doc: names.get(id) ?? "Unknown document",
       short: (names.get(id) ?? "Unknown").length > 26 ? (names.get(id) ?? "Unknown").slice(0, 25) + "…" : (names.get(id) ?? "Unknown"),
       count,
     })).sort((a, b) => a.count - b.count);
-    if (unassigned > 0) rows.unshift({ doc: "Unassigned", short: "Unassigned", count: unassigned });
+    if (unassigned > 0) rows.unshift({ docId: "unassigned", doc: "Unassigned", short: "Unassigned", count: unassigned });
     return rows;
   }, [findings, documents]);
 
@@ -986,14 +1132,25 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
     <div className="space-y-4">
       {/* Intelligence strip */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <ChartCard title="Severity" subtitle="Finding criticality" className="p-4">
+        <ChartCard
+          title="Severity"
+          subtitle={severity ? `Filtered: ${humanize(severity)}` : "Click slice to filter"}
+          className="p-4"
+        >
           <div className="flex items-center gap-4">
             <div className="relative h-28 w-28 shrink-0" role="img" aria-label={`Donut chart of findings by severity, ${donutTotal} total`}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={severityData} dataKey="value" nameKey="name" innerRadius={36} outerRadius={52} paddingAngle={2} strokeWidth={2} stroke="#0f1011">
                     {severityData.map((entry) => (
-                      <Cell key={entry.severity} fill={SEVERITY_COLORS[entry.severity] ?? "#9297a1"} />
+                      <Cell
+                        key={entry.severity}
+                        fill={SEVERITY_COLORS[entry.severity] ?? "#9297a1"}
+                        stroke={severity === entry.severity ? "#ffffff" : "#0f1011"}
+                        strokeWidth={severity === entry.severity ? 2.5 : 1}
+                        className="cursor-pointer"
+                        onClick={() => setSeverity(severity === entry.severity ? "" : entry.severity)}
+                      />
                     ))}
                   </Pie>
                   <Tooltip content={<ChartTooltip unit=" findings" />} />
@@ -1005,42 +1162,94 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
             </div>
             <ul className="flex-1 space-y-1">
               {severityData.map((d) => (
-                <li key={d.severity} className="flex items-center gap-2 text-[11px]">
-                  <span className="h-2 w-2 rounded-[2px]" style={{ background: SEVERITY_COLORS[d.severity] }} aria-hidden="true" />
-                  <span className="text-muted">{d.name}</span>
-                  <span className="ml-auto tabular-nums text-ink/85">{d.value}</span>
+                <li key={d.severity}>
+                  <button
+                    type="button"
+                    onClick={() => setSeverity(severity === d.severity ? "" : d.severity)}
+                    className={`flex w-full items-center gap-2 rounded px-1.5 py-0.5 text-[11px] transition-colors ${
+                      severity === d.severity ? "bg-white/10 font-medium text-ink" : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    <span className="h-2 w-2 rounded-[2px]" style={{ background: SEVERITY_COLORS[d.severity] }} aria-hidden="true" />
+                    <span className="text-muted">{d.name}</span>
+                    <span className="ml-auto tabular-nums text-ink/85">{d.value}</span>
+                  </button>
                 </li>
               ))}
             </ul>
           </div>
         </ChartCard>
 
-        <ChartCard title="By Category" subtitle="What breaks most often" className="p-4">
+        <ChartCard
+          title="By Category"
+          subtitle={categoryFilter ? `Filtered: ${humanize(categoryFilter)}` : "Click bar to filter"}
+          className="p-4"
+        >
           {categoryData.length === 0 ? <p className="py-6 text-center text-[11px] text-muted">No categories.</p> : (
             <div className="h-32 w-full" role="img" aria-label="Horizontal bar chart of findings by category">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={categoryData} layout="vertical" margin={{ top: 0, right: 4, left: 4, bottom: 0 }}>
+                <BarChart
+                  data={categoryData}
+                  layout="vertical"
+                  margin={{ top: 0, right: 4, left: 4, bottom: 0 }}
+                  onClick={(e) => {
+                    const raw = e?.activePayload?.[0]?.payload?.rawCategory;
+                    if (raw) setCategoryFilter(categoryFilter === raw ? "" : raw);
+                  }}
+                >
                   <CartesianGrid stroke={CHART_GRID} horizontal={false} />
                   <XAxis type="number" allowDecimals={false} hide />
                   <YAxis type="category" dataKey="category" width={96} tick={{ fill: "#c7c9cf", fontSize: 10 }} tickLine={false} axisLine={false} />
                   <Tooltip cursor={{ fill: "rgba(255,255,255,0.04)" }} content={<ChartTooltip unit=" findings" />} />
-                  <Bar dataKey="count" name="Findings" fill="#5e6ad2" radius={[0, 3, 3, 0]} maxBarSize={12} />
+                  <Bar dataKey="count" name="Findings" radius={[0, 3, 3, 0]} maxBarSize={12}>
+                    {categoryData.map((entry) => (
+                      <Cell
+                        key={entry.rawCategory}
+                        fill={categoryFilter === entry.rawCategory ? "#7f8ae8" : "#5e6ad2"}
+                        opacity={!categoryFilter || categoryFilter === entry.rawCategory ? 1 : 0.35}
+                        className="cursor-pointer"
+                        onClick={() => setCategoryFilter(categoryFilter === entry.rawCategory ? "" : entry.rawCategory)}
+                      />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
         </ChartCard>
 
-        <ChartCard title="By Document" subtitle="Where evidence is weakest" className="p-4">
+        <ChartCard
+          title="By Document"
+          subtitle={docFilter ? `Filtered: ${documentData.find((d) => d.docId === docFilter)?.short || docFilter}` : "Click bar to filter"}
+          className="p-4"
+        >
           {documentData.length === 0 ? <p className="py-6 text-center text-[11px] text-muted">No document linkage.</p> : (
             <div className="h-32 w-full" role="img" aria-label="Horizontal bar chart of findings per document">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={documentData} layout="vertical" margin={{ top: 0, right: 4, left: 4, bottom: 0 }}>
+                <BarChart
+                  data={documentData}
+                  layout="vertical"
+                  margin={{ top: 0, right: 4, left: 4, bottom: 0 }}
+                  onClick={(e) => {
+                    const id = e?.activePayload?.[0]?.payload?.docId;
+                    if (id) setDocFilter(docFilter === id ? "" : id);
+                  }}
+                >
                   <CartesianGrid stroke={CHART_GRID} horizontal={false} />
                   <XAxis type="number" allowDecimals={false} hide />
                   <YAxis type="category" dataKey="short" width={104} tick={{ fill: "#c7c9cf", fontSize: 9.5 }} tickLine={false} axisLine={false} />
                   <Tooltip cursor={{ fill: "rgba(255,255,255,0.04)" }} content={<ChartTooltip unit=" findings" />} />
-                  <Bar dataKey="count" name="Findings" fill="#70a5eb" radius={[0, 3, 3, 0]} maxBarSize={12} />
+                  <Bar dataKey="count" name="Findings" radius={[0, 3, 3, 0]} maxBarSize={12}>
+                    {documentData.map((entry) => (
+                      <Cell
+                        key={entry.docId}
+                        fill={docFilter === entry.docId ? "#93c5fd" : "#70a5eb"}
+                        opacity={!docFilter || docFilter === entry.docId ? 1 : 0.35}
+                        className="cursor-pointer"
+                        onClick={() => setDocFilter(docFilter === entry.docId ? "" : entry.docId)}
+                      />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1076,7 +1285,33 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
             </span>
           </button>
         ))}
+
+        <div className="relative ml-1">
+          <input
+            type="text"
+            placeholder="Search findings…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="input h-7 w-40 pl-7 text-[11px]"
+            aria-label="Search findings"
+          />
+          <span className="pointer-events-none absolute left-2 top-2 text-muted">
+            <Icons.search width={11} height={11} aria-hidden="true" />
+          </span>
+        </div>
+
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exporting}
+            className="inline-flex h-7 items-center gap-1.5 rounded-full bg-interactive px-3 text-[11px] font-medium text-ink ring-1 ring-inset ring-line transition-colors hover:bg-white/[0.06] disabled:opacity-50"
+            title="Export discrepancy findings as CSV"
+          >
+            {exporting ? <Spinner className="h-3 w-3" /> : <Icons.download width={12} height={12} />}
+            <span>Export CSV</span>
+          </button>
+
           {canEdit && (
             <button
               onClick={handleBatchInvestigate}
@@ -1096,28 +1331,102 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
               )}
             </button>
           )}
-          <span className="text-[11px] text-muted">Deterministic comparison + rule checks · AI explanation assists, never decides</span>
         </div>
       </div>
+
+      {/* Active filters strip */}
+      {(severity || categoryFilter || docFilter || searchQuery) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface-elevated/60 px-3 py-1.5 text-[11px]">
+          <span className="text-muted">Active filters:</span>
+          {severity && (
+            <span className="inline-flex items-center gap-1 rounded bg-interactive px-2 py-0.5 font-medium text-ink ring-1 ring-inset ring-line">
+              Severity: {humanize(severity)}
+              <button type="button" onClick={() => setSeverity("")} className="ml-0.5 hover:text-danger" aria-label="Clear severity filter">
+                <Icons.x width={10} height={10} />
+              </button>
+            </span>
+          )}
+          {categoryFilter && (
+            <span className="inline-flex items-center gap-1 rounded bg-interactive px-2 py-0.5 font-medium text-ink ring-1 ring-inset ring-line">
+              Category: {humanize(categoryFilter)}
+              <button type="button" onClick={() => setCategoryFilter("")} className="ml-0.5 hover:text-danger" aria-label="Clear category filter">
+                <Icons.x width={10} height={10} />
+              </button>
+            </span>
+          )}
+          {docFilter && (
+            <span className="inline-flex items-center gap-1 rounded bg-interactive px-2 py-0.5 font-medium text-ink ring-1 ring-inset ring-line">
+              Doc: {documentData.find((d) => d.docId === docFilter)?.short || docFilter}
+              <button type="button" onClick={() => setDocFilter("")} className="ml-0.5 hover:text-danger" aria-label="Clear document filter">
+                <Icons.x width={10} height={10} />
+              </button>
+            </span>
+          )}
+          {searchQuery && (
+            <span className="inline-flex items-center gap-1 rounded bg-interactive px-2 py-0.5 font-medium text-ink ring-1 ring-inset ring-line">
+              Search: "{searchQuery}"
+              <button type="button" onClick={() => setSearchQuery("")} className="ml-0.5 hover:text-danger" aria-label="Clear search">
+                <Icons.x width={10} height={10} />
+              </button>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setSeverity("");
+              setCategoryFilter("");
+              setDocFilter("");
+              setSearchQuery("");
+            }}
+            className="ml-1 text-[10px] text-muted underline hover:text-ink"
+          >
+            Reset all
+          </button>
+          <span className="ml-auto text-[10px] tabular-nums text-muted">
+            Showing {filtered.length} of {findings.length} findings
+          </span>
+        </div>
+      )}
+
       {batchMessage && (
         <div className="rounded-md border border-[#5e6ad2]/30 bg-[#5e6ad2]/10 px-3 py-2 text-[11px] text-[#c9cdf5]">
           {batchMessage}
         </div>
       )}
 
-      <div className="space-y-3">
-        {filtered.map((finding) => (
-          <FindingCard
-            key={finding.id}
-            finding={finding}
-            expanded={expanded === finding.id}
-            onToggle={() => setExpanded(expanded === finding.id ? null : finding.id)}
-            canEdit={canEdit}
-            canApprove={canApprove}
-            onChanged={onChanged}
-          />
-        ))}
-      </div>
+      {filtered.length === 0 ? (
+        <div className="rounded-md border border-line bg-surface p-8 text-center text-muted">
+          <p className="text-[13px] font-medium text-ink">No findings match the current filters</p>
+          <p className="mt-1 text-[11px]">Try resetting your severity, category, or document filters.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setSeverity("");
+              setCategoryFilter("");
+              setDocFilter("");
+              setSearchQuery("");
+            }}
+            className="btn-secondary mt-3 h-8 text-[11px]"
+          >
+            Clear all filters
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((finding) => (
+            <FindingCard
+              key={finding.id}
+              finding={finding}
+              expanded={expanded === finding.id}
+              onToggle={() => setExpanded(expanded === finding.id ? null : finding.id)}
+              canEdit={canEdit}
+              canApprove={canApprove}
+              onNavigateEvidence={onNavigateEvidence}
+              onChanged={onChanged}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -1126,12 +1435,13 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onChan
 /* Finding card                                                       */
 /* ------------------------------------------------------------------ */
 
-function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onChanged }: {
+function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onNavigateEvidence, onChanged }: {
   finding: Finding;
   expanded: boolean;
   onToggle: () => void;
   canEdit: boolean;
   canApprove: boolean;
+  onNavigateEvidence?: (documentId: string, page: number) => void;
   onChanged: () => Promise<void>;
 }) {
   const [detail, setDetail] = useState<FindingDetail | null>(null);
@@ -1288,7 +1598,22 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onChang
               <ul className="mt-1.5 space-y-1.5">
                 {finding.evidence.map((ev, i) => (
                   <li key={i} className="rounded-md border border-accent/25 bg-accent/5 px-3 py-2 text-[11px] leading-5">
-                    <span className="font-medium text-[#c9cdf5]">{ev.filename} <span className="font-normal text-muted">· p.{ev.page}</span></span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-[#c9cdf5]">
+                        {ev.filename} <span className="font-normal text-muted">· p.{ev.page}</span>
+                      </span>
+                      {onNavigateEvidence && ev.document_id && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateEvidence(ev.document_id, ev.page || 1)}
+                          className="inline-flex items-center gap-1 rounded bg-interactive px-2 py-0.5 text-[10px] font-medium text-accent hover:bg-white/[0.08] hover:text-ink transition-colors"
+                          title={`Open ${ev.filename} at page ${ev.page} in extraction viewer`}
+                        >
+                          <span>View in Doc</span>
+                          <Icons.chevronRight width={11} height={11} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                     <q className="mt-0.5 block text-ink/70">{ev.evidence_text}</q>
                   </li>
                 ))}
@@ -1413,6 +1738,18 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onChang
                           <div className="mt-1 font-mono text-[10px] text-muted">Field: {ev.field}</div>
                           <div className="mt-0.5 font-mono text-[11px] text-info">{ev.value}</div>
                           <p className="mt-1 text-[10px] text-muted line-clamp-2 italic">"{ev.evidence_text}"</p>
+                          {onNavigateEvidence && ev.document_id && (
+                            <div className="mt-2 pt-1.5 border-t border-line/40 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => onNavigateEvidence(ev.document_id, ev.page || 1)}
+                                className="inline-flex items-center gap-1 text-[10px] font-medium text-accent hover:underline"
+                              >
+                                <span>Jump to page {ev.page}</span>
+                                <Icons.chevronRight width={10} height={10} aria-hidden="true" />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
