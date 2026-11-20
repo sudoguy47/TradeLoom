@@ -36,6 +36,21 @@ Automated generation of versioned, bank-ready audit certificates (PDF) and struc
 
 ![TradeLoom Reports & Audit Analytics](docs/assets/reports_analytics.jpg)
 
+### 3. Evidence-Grounded AI Investigation — RAG Architecture
+High-throughput, type-safe diagnostic pipeline orchestrating Pydantic AI agent tools, hybrid lexical + dense vector regulatory retrieval, and programmatic citation grounding.
+
+[![TradeLoom RAG Architecture](docs/assets/rag_architecture.svg)](https://trade-loom-k3h3.vercel.app/rag-architecture.html)
+
+> 🎮 **[Launch Fullscreen Interactive RAG Motion Simulator ↗](https://trade-loom-k3h3.vercel.app/rag-architecture.html)**  
+> *(Click any stage, agent tool, knowledge source, or governance rule in the live simulator to highlight its exact data path and inspect specifications.)*
+
+#### 🔄 The 5-Stage RAG Pipeline Breakdown:
+1. **Verified Input Finding:** Emitted by TradeLoom's deterministic verification engine. Compliance status and severity remain immutable before AI investigation begins.
+2. **Pydantic AI Investigation Agent:** Orchestrates 4 deterministic tools (`Finding Context`, `Cross-Document Evidence`, `Relevant Regulatory Rules`, `Presentation Document Info`).
+3. **Dual Knowledge Base (RAG):** Indexes verified ICC **UCP 600** and **ISBP 821** corpora, querying via Hybrid Lexical (BM25) and Dense Vector retrieval with Reciprocal Rank Fusion.
+4. **LLM Diagnostic Synthesis:** Synthesizes retrieved regulatory clauses and document spans into a typed Pydantic schema—strictly governed from altering legal compliance rulings.
+5. **Deterministic Grounding Validator:** Programmatically verifies quoted document spans and regulatory articles against original files; unverified assertions are explicitly flagged as uncertain.
+
 ---
 
 ## 🌐 Live Deployments & Health Endpoints
