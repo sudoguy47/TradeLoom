@@ -321,7 +321,7 @@
         <path d="M1600 846 H1380 L1354 820 H1160" stroke="#1E293B" stroke-width="1.1" />
       </svg>
 
-      <!-- SVG Connector Layer -->
+      <!-- SVG Connector Layer (Rendered Dynamically from Exact Node Bounding Boxes) -->
       <svg id="connector-svg" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20;" viewBox="0 0 1600 900" fill="none">
         <defs>
           <linearGradient id="gradVioletToCyan" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -344,7 +344,9 @@
         <g id="connector-pulses"></g>
       </svg>
 
-      <!-- HEADER -->
+      <!-- =====================================================================
+           HEADER (Positioned Top-Left/Center-Left so Top-Right 340px Remains Clear)
+      ====================================================================== -->
       <header class="seq-step" style="animation-delay: 0.1s; position: absolute; left: 55px; top: 38px; max-width: 1200px; z-index: 15;">
         <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
           <span class="font-mono" style="font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #38BDF8; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); padding: 2px 9px; border-radius: 5px;">
@@ -359,12 +361,15 @@
         </h1>
       </header>
 
-      <!-- COLUMN 1: INPUT -->
+      <!-- =====================================================================
+           COLUMN 1: INPUT (x=55, w=200)
+      ====================================================================== -->
       <div class="seq-step" style="animation-delay: 0.35s; position: absolute; left: 55px; top: 140px; width: 200px; height: 690px; display: flex; flex-direction: column; justify-content: center; z-index: 10;">
         <div id="node-input" class="interactive-node card-input"
              data-paths="p-in-agent"
              data-spec="INPUT: A Verified Discrepancy Finding — Emitted by TradeLoom's Deterministic Compliance Engine. Compliance status and severity are immutable before AI investigation begins."
              style="padding: 26px 18px; text-align: center;">
+          <!-- Monoline Warning Triangle Icon -->
           <div style="width: 44px; height: 44px; margin: 0 auto 14px auto; border-radius: 10px; background: rgba(148, 163, 184, 0.1); border: 1px solid rgba(148, 163, 184, 0.28); display: flex; align-items: center; justify-content: center;">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
@@ -381,10 +386,14 @@
         </div>
       </div>
 
-      <!-- COLUMN 2: AI AGENT + KNOWLEDGE BASE STACK -->
+      <!-- =====================================================================
+           COLUMN 2: AI AGENT + KNOWLEDGE BASE STACK (x=305, w=365)
+      ====================================================================== -->
       <div style="position: absolute; left: 305px; top: 138px; width: 365px; height: 695px; display: flex; flex-direction: column; justify-content: space-between; z-index: 10;">
-        <!-- TOP: AI AGENT -->
+
+        <!-- TOP ZONE: AI AGENT (Violet #9D7BFF) -->
         <div class="seq-step" style="animation-delay: 0.8s;">
+          <!-- Section Header -->
           <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px;">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9D7BFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.54Z" />
@@ -393,6 +402,7 @@
             <span style="font-size: 15px; font-weight: 700; letter-spacing: 0.06em; color: #9D7BFF;">AI AGENT</span>
           </div>
 
+          <!-- Violet Container -->
           <div id="node-ai-agent" class="interactive-node zone-violet"
                data-paths="p-in-agent p-rag-down p-rag-up p-agent-llm"
                data-spec="AI AGENT: Investigation Agent (Pydantic AI) — Type-safe agent runtime orchestrating 4 deterministic tools to gather context, document evidence, and regulatory rules."
@@ -402,24 +412,31 @@
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 9px;">
+              <!-- Tool 1 -->
               <div class="interactive-node pill-violet"
                    data-paths="p-in-agent p-agent-llm"
                    data-spec="Tool 1: Finding Context — Retrieves the deterministic rule ID, discrepancy code, expected vs. observed values, and severity metadata."
                    style="padding: 10px 14px; text-align: center; font-size: 14.5px; font-weight: 500; color: #F3F6FC;">
                 1. Finding Context
               </div>
+
+              <!-- Tool 2 -->
               <div class="interactive-node pill-violet"
                    data-paths="p-in-agent p-agent-llm"
                    data-spec="Tool 2: Cross-Document Evidence — Extracts normalized fields and raw text spans across LC, Commercial Invoice, Packing List, B/L, and Insurance Certificate."
                    style="padding: 10px 14px; text-align: center; font-size: 14.5px; font-weight: 500; color: #F3F6FC;">
                 2. Cross-Document Evidence
               </div>
+
+              <!-- Tool 3 -->
               <div class="interactive-node pill-violet"
                    data-paths="p-rag-down p-rag-up p-agent-llm"
                    data-spec="Tool 3: Relevant Regulatory Rules — Queries the RAG Retrieval Layer for authoritative UCP 600 articles and ISBP 821 examination paragraphs."
                    style="padding: 10px 14px; text-align: center; font-size: 14.5px; font-weight: 500; color: #F3F6FC;">
                 3. Relevant Regulatory Rules
               </div>
+
+              <!-- Tool 4 -->
               <div class="interactive-node pill-violet"
                    data-paths="p-in-agent p-agent-llm"
                    data-spec="Tool 4: Presentation Document Information — Retrieves document submission timestamps, issuance dates, presentation deadlines, and party details."
@@ -430,14 +447,16 @@
           </div>
         </div>
 
+        <!-- Bidirectional Connector Gap (56px height rendered dynamically in SVG) -->
         <div style="height: 54px;"></div>
 
-        <!-- BOTTOM: KNOWLEDGE BASE -->
+        <!-- BOTTOM ZONE: KNOWLEDGE BASE (Cyan #38BDF8) -->
         <div class="seq-step" style="animation-delay: 1.45s;">
           <div id="node-knowledge-base" class="interactive-node zone-cyan"
                data-paths="p-rag-down p-rag-up p-kb-llm"
                data-spec="KNOWLEDGE BASE: RAG Retrieval Layer — Combines UCP 600 and ISBP 821 regulatory corpora with Hybrid Lexical (BM25) and Dense Vector retrieval."
                style="padding: 16px 18px 18px 18px;">
+            <!-- Header with Database Icon -->
             <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 3px;">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <ellipse cx="12" cy="5" rx="8" ry="3" />
@@ -452,6 +471,7 @@
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 10px;">
+              <!-- Inner Card 1: Knowledge Sources -->
               <div class="interactive-node subcard-cyan"
                    data-paths="p-rag-down p-rag-up p-kb-llm"
                    data-spec="Knowledge Sources: UCP 600 Regulatory Corpus & ISBP 821 Regulatory Corpus — Indexed ICC documentary credit rules and standard banking practices."
@@ -465,6 +485,7 @@
                 </div>
               </div>
 
+              <!-- Inner Card 2: Retrieval -->
               <div class="interactive-node subcard-cyan"
                    data-paths="p-rag-down p-rag-up p-kb-llm"
                    data-spec="Retrieval: Hybrid Lexical and Dense Retrieval — Fuses exact keyword matching (BM25) with semantic vector similarity via Reciprocal Rank Fusion."
@@ -476,17 +497,25 @@
             </div>
           </div>
         </div>
+
       </div>
 
-      <!-- PASSAGE TRANSFER LABEL -->
+      <!-- =====================================================================
+           PASSAGE TRANSFER LABEL BETWEEN COL 2 & COL 3
+      ====================================================================== -->
       <div class="seq-step" style="animation-delay: 2.05s; position: absolute; left: 676px; top: 382px; width: 146px; text-align: center; z-index: 25; pointer-events: none;">
         <div style="background: rgba(15, 19, 27, 0.92); border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 7px; padding: 6px 8px; font-size: 11.5px; font-weight: 500; color: #E2E8F0; line-height: 1.32; box-shadow: 0 6px 18px rgba(0,0,0,0.6);">
           Retrieved Regulatory Passages + Document Evidence
         </div>
       </div>
 
-      <!-- COLUMN 3: LLM INVESTIGATION + GOVERNANCE -->
+      <!-- =====================================================================
+           COLUMN 3: LLM INVESTIGATION + RAG GOVERNANCE CALLOUT (x=835, w=230)
+           (Shifted cleanly right of the bridge label so zero overlap occurs)
+      ====================================================================== -->
       <div style="position: absolute; left: 835px; top: 158px; width: 230px; height: 675px; display: flex; flex-direction: column; justify-content: space-between; z-index: 10;">
+
+        <!-- Top/Middle Card: LLM INVESTIGATION -->
         <div class="seq-step" style="animation-delay: 2.35s; margin-top: 46px;">
           <div style="text-align: center; font-size: 14.5px; font-weight: 700; letter-spacing: 0.05em; color: #CBD5E1; line-height: 1.28; margin-bottom: 12px;">
             LLM<br />INVESTIGATION
@@ -496,6 +525,7 @@
                data-paths="p-agent-llm p-kb-llm p-llm-struct"
                data-spec="LLM INVESTIGATION: Synthesizes retrieved UCP 600 / ISBP 821 passages and document evidence into a structured schema. Strictly prohibited from altering official compliance status."
                style="padding: 18px 15px 16px 15px; text-align: center;">
+            <!-- Monoline AI Brain Icon -->
             <div style="width: 40px; height: 40px; margin: 0 auto 10px auto; border-radius: 9px; background: rgba(157, 123, 255, 0.16); border: 1px solid rgba(157, 123, 255, 0.42); display: flex; align-items: center; justify-content: center;">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.54Z" />
@@ -507,6 +537,7 @@
               LLM<br />Investigation
             </div>
 
+            <!-- Embedded Violet Governance Notice Box -->
             <div class="governance-notice-violet" style="padding: 10px 10px; display: flex; align-items: flex-start; gap: 8px; text-align: left;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;">
                 <circle cx="12" cy="12" r="10" />
@@ -520,6 +551,7 @@
           </div>
         </div>
 
+        <!-- Bottom Governance Box (Cyan #38BDF8, Aligned Horizontally with Knowledge Base) -->
         <div class="seq-step" style="animation-delay: 2.65s;">
           <div id="gov-rag" class="interactive-node callout-cyan"
                data-paths="p-rag-down p-rag-up p-kb-llm"
@@ -535,9 +567,12 @@
             </p>
           </div>
         </div>
+
       </div>
 
-      <!-- COLUMN 4: STRUCTURED EXPLANATION -->
+      <!-- =====================================================================
+           COLUMN 4: STRUCTURED EXPLANATION (x=1105, w=215)
+      ====================================================================== -->
       <div class="seq-step" style="animation-delay: 3.0s; position: absolute; left: 1105px; top: 158px; width: 215px; z-index: 10;">
         <div style="text-align: center; font-size: 14.5px; font-weight: 700; letter-spacing: 0.05em; color: #CBD5E1; line-height: 1.28; margin-bottom: 12px;">
           STRUCTURED<br />EXPLANATION
@@ -558,18 +593,21 @@
                  style="padding: 12px 10px; text-align: center; font-size: 13.5px; font-weight: 500; color: #F3F6FC;">
               Root Cause
             </div>
+
             <div class="interactive-node field-box"
                  data-paths="p-llm-struct p-struct-val"
                  data-spec="Field 2: Supporting Document Evidence — Exact field values, document identifiers, and page spans backing the finding."
                  style="padding: 12px 10px; text-align: center; font-size: 13.5px; font-weight: 500; color: #F3F6FC; line-height: 1.32;">
               Supporting Document Evidence
             </div>
+
             <div class="interactive-node field-box"
                  data-paths="p-llm-struct p-struct-val"
                  data-spec="Field 3: Relevant Regulatory Citation — Specific UCP 600 article or ISBP 821 paragraph retrieved from the corpus."
                  style="padding: 12px 10px; text-align: center; font-size: 13.5px; font-weight: 500; color: #F3F6FC; line-height: 1.32;">
               Relevant Regulatory Citation
             </div>
+
             <div class="interactive-node field-box"
                  data-paths="p-llm-struct p-struct-val"
                  data-spec="Field 4: Recommended Human Action — Concrete remediation guidance for trade finance operators."
@@ -580,13 +618,18 @@
         </div>
       </div>
 
-      <!-- COLUMN 5: VALIDATION & OUTPUT -->
+      <!-- =====================================================================
+           COLUMN 5: VALIDATION & OUTPUT + VALIDATOR GOVERNANCE CALLOUT (x=1355, w=200)
+      ====================================================================== -->
       <div style="position: absolute; left: 1355px; top: 158px; width: 200px; height: 675px; display: flex; flex-direction: column; justify-content: space-between; z-index: 10;">
+
+        <!-- Top/Middle: VALIDATION & OUTPUT Pipeline -->
         <div class="seq-step" style="animation-delay: 3.55s;">
           <div style="text-align: center; font-size: 14.5px; font-weight: 700; letter-spacing: 0.05em; color: #CBD5E1; line-height: 1.28; margin-bottom: 12px;">
             VALIDATION<br />&amp; OUTPUT
           </div>
 
+          <!-- Inline Node: Deterministic Grounding Validator -->
           <div id="node-validator" class="interactive-node subcard-cyan"
                data-paths="p-struct-val p-val-final p-val-gov"
                data-spec="Deterministic Grounding Validator — Programmatically verifies document spans and UCP 600 / ISBP 821 citations; flags unverified claims as uncertain."
@@ -596,12 +639,15 @@
             </div>
           </div>
 
+          <!-- Vertical Arrow Spacer (38px rendered in SVG) -->
           <div style="height: 38px;"></div>
 
+          <!-- Final Card: Final Evidence-Grounded AI Investigation -->
           <div id="node-final" class="interactive-node card-final"
                data-paths="p-val-final"
                data-spec="FINAL OUTPUT: Final Evidence-Grounded AI Investigation — Verified, audit-ready explanation package with locked compliance status, validated citations, and explicit uncertainty markers."
                style="padding: 18px 14px; text-align: center;">
+            <!-- Monoline Document + Magnifying Glass Icon -->
             <div style="width: 42px; height: 42px; margin: 0 auto 10px auto; border-radius: 9px; background: rgba(45, 212, 191, 0.14); border: 1px solid rgba(45, 212, 191, 0.45); display: flex; align-items: center; justify-content: center;">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h7" />
@@ -616,6 +662,7 @@
           </div>
         </div>
 
+        <!-- Bottom Governance Box: Validator Rule -->
         <div class="seq-step" style="animation-delay: 3.95s;">
           <div id="gov-validator" class="interactive-node callout-cyan"
                data-paths="p-val-gov p-val-final"
@@ -631,10 +678,14 @@
             </p>
           </div>
         </div>
+
       </div>
 
-      <!-- FOOTER / CONTROLS -->
+      <!-- =====================================================================
+           BOTTOM-LEFT INSPECTOR BAR & BOTTOM-RIGHT PRESENTATION CONTROLS
+      ====================================================================== -->
       <footer style="position: absolute; bottom: 16px; left: 55px; right: 55px; height: 32px; display: flex; align-items: center; justify-content: space-between; z-index: 30;">
+        <!-- Inspector Bar -->
         <div style="display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 1220px;">
           <span class="font-mono" style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 5px; background: #121722; border: 1px solid #2A364F; font-size: 11px; color: #CBD5E1; flex-shrink: 0;">
             <span style="width: 6px; height: 6px; border-radius: 50%; background: #9D7BFF;"></span>
@@ -646,6 +697,7 @@
           </span>
         </div>
 
+        <!-- Replay & Live Flow Controls -->
         <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
           <button id="btn-replay" type="button"
                   style="padding: 4px 12px; border-radius: 6px; background: #141B29; border: 1px solid #2C3954; font-size: 12px; font-weight: 500; color: #CBD5E1; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
@@ -683,6 +735,7 @@
       let isLiveFlow = true;
       let selectedNode = null;
 
+      // 1. Dynamic 16:9 Stage Scaling via ResizeObserver
       function updateScale() {
         const vw = viewport.clientWidth;
         const vh = viewport.clientHeight;
@@ -691,6 +744,7 @@
         stage.style.transform = `scale(${scale})`;
       }
 
+      // 2. Measure Element Bounding Box in Unscaled 1600x900 Coordinates
       function getBox(id) {
         const el = document.getElementById(id);
         const stageRect = stage.getBoundingClientRect();
@@ -707,6 +761,7 @@
         };
       }
 
+      // 3. Build Exact Orthogonal SVG Connectors & Traveling Pulses
       function buildConnectors() {
         const bInput = getBox('node-input');
         const bAgent = getBox('node-ai-agent');
@@ -717,6 +772,7 @@
         const bFinal = getBox('node-final');
         const bGovVal = getBox('gov-validator');
 
+        // 1. INPUT -> AI AGENT (Clean horizontal arrow into AI Agent container)
         const midX12 = (bInput.right + bAgent.left) / 2;
         const pInAgent = {
           id: 'p-in-agent',
@@ -730,6 +786,7 @@
           begin: '0s'
         };
 
+        // 2. BIDIRECTIONAL VERTICAL LOOP: AI AGENT <-> KNOWLEDGE BASE
         const downX = bAgent.cx - 18;
         const pRagDown = {
           id: 'p-rag-down',
@@ -756,6 +813,7 @@
           begin: '1.3s'
         };
 
+        // 3. AI AGENT -> LLM INVESTIGATION (Passing through "Retrieved Regulatory Passages + Document Evidence")
         const mergeX = 749;
         const targetY = bLLM.cy;
         const pAgentLLM = {
@@ -770,6 +828,7 @@
           begin: '0.8s'
         };
 
+        // 4. KNOWLEDGE BASE -> Upward Merge into LLM INVESTIGATION
         const pKBLLM = {
           id: 'p-kb-llm',
           d: `M ${bKB.right} ${bKB.cy} H ${mergeX} V ${targetY}`,
@@ -782,6 +841,7 @@
           begin: '1.1s'
         };
 
+        // 5. LLM INVESTIGATION -> STRUCTURED EXPLANATION
         const pLLMStruct = {
           id: 'p-llm-struct',
           d: `M ${bLLM.right} ${bLLM.cy} H ${bStruct.left - 3}`,
@@ -794,6 +854,7 @@
           begin: '1.5s'
         };
 
+        // 6. STRUCTURED EXPLANATION -> DETERMINISTIC GROUNDING VALIDATOR
         const pStructVal = {
           id: 'p-struct-val',
           d: `M ${bStruct.right} ${bVal.cy} H ${bVal.left - 3}`,
@@ -806,6 +867,7 @@
           begin: '1.9s'
         };
 
+        // 7. DETERMINISTIC GROUNDING VALIDATOR -> FINAL EVIDENCE-GROUNDED AI INVESTIGATION
         const pValFinal = {
           id: 'p-val-final',
           d: `M ${bVal.cx} ${bVal.bottom} V ${bFinal.top - 3}`,
@@ -818,6 +880,7 @@
           begin: '2.2s'
         };
 
+        // 8. VALIDATOR GOVERNANCE CALLOUT -> DETERMINISTIC GROUNDING VALIDATOR (Left margin elbow link)
         const linkX = bVal.left - 12;
         const pValGov = {
           id: 'p-val-gov',
@@ -878,6 +941,7 @@
         });
       }
 
+      // Highlight connected SVG paths when a node is selected
       function highlightPaths(pathIdsString) {
         const allPaths = Array.from(pathsContainer.querySelectorAll('.conn-path'));
         const allArrows = Array.from(pathsContainer.querySelectorAll('.conn-arrow'));
@@ -909,6 +973,7 @@
         });
       }
 
+      // ResizeObserver for Responsive 16:9 Scaling
       const resizeObserver = new ResizeObserver(() => {
         updateScale();
         buildConnectors();
@@ -917,6 +982,7 @@
       updateScale();
       buildConnectors();
 
+      // Replay Entrance Choreography
       btnReplay.addEventListener('click', () => {
         stage.classList.remove('is-playing');
         void stage.offsetWidth;
@@ -924,6 +990,7 @@
         stage.classList.add('is-playing');
       });
 
+      // Live Flow Pulse Toggle
       btnLiveFlow.addEventListener('click', () => {
         isLiveFlow = !isLiveFlow;
         if (isLiveFlow) {
@@ -935,6 +1002,7 @@
         }
       });
 
+      // Interactive Click-to-Highlight & Specification Inspector
       const nodes = Array.from(document.querySelectorAll('.interactive-node'));
       nodes.forEach((node) => {
         node.addEventListener('mouseenter', () => {
@@ -970,6 +1038,7 @@
         });
       });
 
+      // Clicking empty canvas clears selection
       stage.addEventListener('click', () => {
         if (selectedNode) {
           selectedNode.classList.remove('is-active');

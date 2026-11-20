@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TradeLoom — The Dual-Brain Architecture</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --viewport-bg: #090C12;
+      --stage-bg: #0D1117;
+      --card-bg: #131822;
+      --card-hover: #18202E;
+      --blue-accent: #4F8FF7;
+      --blue-bright: #60A5FA;
+      --blue-border: rgba(59, 130, 246, 0.68);
+      --violet-accent: #9D7BFF;
+      --violet-bright: #A78BFA;
+      --violet-border: rgba(139, 92, 246, 0.68);
+      --slate-border: #334155;
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--viewport-bg);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Fixed 1600x900 (16:9) Virtual Stage scaled via ResizeObserver */
+    #stage-wrapper {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #presentation-stage {
+      width: 1600px;
+      height: 900px;
+      background-color: var(--stage-bg);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 14px;
+      box-shadow: 0 32px 100px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+      position: relative;
+      overflow: hidden;
+      transform-origin: center center;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    /* Subtle Technical Dot Grid */
+    .bg-dot-matrix {
+      background-image: radial-gradient(rgba(148, 163, 184, 0.13) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    /* Engine Containers */
+    .engine-left-box {
+      background-color: #101622;
+      border: 1.5px solid var(--blue-border);
+      border-radius: 10px;
+      box-shadow: inset 0 0 40px rgba(59, 130, 246, 0.04);
+    }
+
+    .engine-right-box {
+      background-color: #121422;
+      border: 1.5px solid var(--violet-border);
+      border-radius: 10px;
+      box-shadow: inset 0 0 40px rgba(139, 92, 246, 0.04);
+    }
+
+    /* Step Cards inside Engines */
+    .step-card {
+      background-color: #141B27;
+      border: 1.25px solid #2A3649;
+      border-radius: 7px;
+      transition: transform 0.22s ease, border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+      cursor: pointer;
+    }
+
+    .engine-left-box .step-card:hover,
+    .engine-left-box .step-card.active-node {
+      background-color: #182336;
+      border-color: #60A5FA;
+      box-shadow: 0 0 18px rgba(79, 143, 247, 0.22);
+      transform: translateY(-1px);
+    }
+
+    .engine-right-box .step-card {
+      background-color: #161928;
+      border-color: #322E4B;
+    }
+
+    .engine-right-box .step-card:hover,
+    .engine-right-box .step-card.active-node {
+      background-color: #1E2136;
+      border-color: #A78BFA;
+      box-shadow: 0 0 18px rgba(157, 123, 255, 0.22);
+      transform: translateY(-1px);
+    }
+
+    /* Governance & Shared Output Boxes */
+    .gov-left-box {
+      background-color: #101622;
+      border: 1.5px solid rgba(59, 130, 246, 0.62);
+      border-radius: 9px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .gov-left-box:hover {
+      border-color: #60A5FA;
+      box-shadow: 0 0 20px rgba(59, 130, 246, 0.16);
+    }
+
+    .gov-right-box {
+      background-color: #121422;
+      border: 1.5px solid rgba(139, 92, 246, 0.62);
+      border-radius: 9px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .gov-right-box:hover {
+      border-color: #A78BFA;
+      box-shadow: 0 0 20px rgba(139, 92, 246, 0.16);
+    }
+
+    .shared-output-box {
+      background-color: #131822;
+      border: 1.5px solid #475569;
+      border-radius: 9px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Sequential Entrance Choreography (~5.5s Total) */
+    .anim-fade-up {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .stage-playing .anim-fade-up {
+      animation: fadeSlideUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes fadeSlideUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .anim-fade {
+      opacity: 0;
+    }
+
+    .stage-playing .anim-fade {
+      animation: pureFade 0.65s ease forwards;
+    }
+
+    @keyframes pureFade {
+      to {
+        opacity: 1;
+      }
+    }
+
+    /* SVG Path Line Drawing */
+    .draw-line {
+      stroke-dasharray: 800;
+      stroke-dashoffset: 800;
+    }
+
+    .stage-playing .draw-line {
+      animation: svgDraw 1.15s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+    }
+
+    @keyframes svgDraw {
+      to {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    /* Ambient Live Flow Data Pulses */
+    .live-flow-enabled .flow-packet {
+      opacity: 1;
+    }
+
+    .flow-packet {
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+
+    /* Pulsing Bridge Glow */
+    @keyframes bridgePulse {
+      0%, 100% {
+        filter: drop-shadow(0 0 3px rgba(129, 140, 248, 0.45));
+      }
+      50% {
+        filter: drop-shadow(0 0 9px rgba(167, 139, 250, 0.85));
+      }
+    }
+
+    .live-flow-enabled .bridge-glow {
+      animation: bridgePulse 3.2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="stage-wrapper">
+    <main id="presentation-stage" class="bg-dot-matrix stage-playing" role="region" aria-label="TradeLoom — The Dual-Brain Architecture">
+
+      <!-- Background Subtle Technical Circuit Vector Traces (Opacity 0.12) -->
+      <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1600 900" fill="none" style="opacity: 0.12;">
+        <!-- Top Left Circuit Traces -->
+        <path d="M0 58 H165 L195 88 H340" stroke="#94A3B8" stroke-width="1.2" />
+        <circle cx="344" cy="88" r="3" stroke="#94A3B8" stroke-width="1.2" />
+        <path d="M44 0 V42 L68 66 H145" stroke="#94A3B8" stroke-width="1" />
+
+        <!-- Top Right Circuit Traces -->
+        <path d="M1600 58 H1435 L1405 88 H1260" stroke="#94A3B8" stroke-width="1.2" />
+        <circle cx="1256" cy="88" r="3" stroke="#94A3B8" stroke-width="1.2" />
+        <path d="M1556 0 V42 L1532 66 H1455" stroke="#94A3B8" stroke-width="1" />
+
+        <!-- Left Margin Vertical Bus -->
+        <path d="M34 190 V390 L52 408 V610 L34 628 V795" stroke="#94A3B8" stroke-width="1.1" />
+        <circle cx="34" cy="799" r="3" stroke="#94A3B8" stroke-width="1.1" />
+        <path d="M52 245 V365 L68 381 V520" stroke="#94A3B8" stroke-width="1" />
+        <circle cx="68" cy="524" r="2.5" stroke="#94A3B8" stroke-width="1" />
+
+        <!-- Right Margin Vertical Bus -->
+        <path d="M1566 190 V390 L1548 408 V610 L1566 628 V795" stroke="#94A3B8" stroke-width="1.1" />
+        <circle cx="1566" cy="799" r="3" stroke="#94A3B8" stroke-width="1.1" />
+        <path d="M1548 245 V365 L1532 381 V520" stroke="#94A3B8" stroke-width="1" />
+        <circle cx="1532" cy="524" r="2.5" stroke="#94A3B8" stroke-width="1" />
+
+        <!-- Center Gutter Subtle Axis Guide -->
+        <line x1="800" y1="168" x2="800" y2="705" stroke="#94A3B8" stroke-width="1" stroke-dasharray="4 6" />
+      </svg>
+
+      <!-- =====================================================================
+           1. TOP HEADER & INGESTION FLOW PILL (y: 32px – 168px)
+      ====================================================================== -->
+      <header class="relative z-10 w-full flex flex-col items-center pt-[32px]">
+        <h1 class="anim-fade-up text-[40px] font-semibold tracking-[-0.015em] text-[#F8FAFC] leading-[1.15]" style="animation-delay: 0.1s;">
+          TradeLoom — The Dual-Brain Architecture
+        </h1>
+
+        <!-- Ingestion Flow Pill Box -->
+        <div class="anim-fade-up mt-[16px] px-[26px] py-[10px] rounded-[8px] bg-[#131822] border border-[#2D3748] flex items-center gap-[18px] shadow-lg" style="animation-delay: 0.35s;">
+          <span class="text-[17px] font-medium text-[#E2E8F0] tracking-[0.005em]">Trade Finance Documents</span>
+          <svg width="28" height="14" viewBox="0 0 28 14" fill="none">
+            <line x1="1" y1="7" x2="25" y2="7" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" />
+            <polyline points="20,2.5 25.5,7 20,11.5" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="text-[17px] font-semibold text-[#F8FAFC] tracking-[0.005em]">TradeLoom Platform</span>
+        </div>
+      </header>
+
+      <!-- Downward Branching Connector Lines from Top Pill into Both Engines -->
+      <svg class="absolute inset-0 w-full h-full pointer-events-none z-10" viewBox="0 0 1600 900" fill="none">
+        <!-- Stem down from Pill (x=800, y=139 to y=157) then split left to x=418 and right to x=1182 -->
+        <path d="M800 139 V157 H418 V176" stroke="#4F8FF7" stroke-opacity="0.65" stroke-width="1.4" class="draw-line" style="animation-delay: 0.55s;" />
+        <polyline points="413.5,171 418,176.5 422.5,171" stroke="#4F8FF7" stroke-opacity="0.85" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" class="anim-fade" style="animation-delay: 0.9s;" />
+
+        <path d="M800 157 H1182 V176" stroke="#9D7BFF" stroke-opacity="0.65" stroke-width="1.4" class="draw-line" style="animation-delay: 0.55s;" />
+        <polyline points="1177.5,171 1182,176.5 1186.5,171" stroke="#9D7BFF" stroke-opacity="0.85" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" class="anim-fade" style="animation-delay: 0.9s;" />
+      </svg>
+
+      <!-- =====================================================================
+           2. MAIN TWO-COLUMN ARCHITECTURE + CENTRAL BRIDGE (y: 178px – 695px)
+      ====================================================================== -->
+      <section class="relative z-10 w-full px-[90px] mt-[39px] flex items-stretch justify-between" style="height: 516px;">
+
+        <!-- =================================================================
+             LEFT SIDE — DETERMINISTIC COMPLIANCE ENGINE (Width: 655px)
+        ================================================================== -->
+        <div class="engine-left-box anim-fade-up w-[655px] h-full px-[24px] py-[18px] flex flex-col justify-between" style="animation-delay: 0.75s;">
+          <!-- Engine Header -->
+          <div class="flex items-center justify-center gap-[10px] pb-[4px]">
+            <!-- Monoline Gear / Precision Cog SVG -->
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5A9BFF" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <h2 class="text-[18.5px] font-bold uppercase tracking-[0.045em] text-[#5A9BFF]">
+              DETERMINISTIC COMPLIANCE ENGINE
+            </h2>
+          </div>
+
+          <!-- Left Step 1: Structured Document Data -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="LEFT [01] Structured Document Data — Ingests parsed LC, Commercial Invoice, Bill of Lading, Packing List & Insurance fields into strongly-typed schemas."
+               style="animation-delay: 1.05s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="14" y2="17" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">Structured Document Data</span>
+          </div>
+
+          <!-- Down Arrow 1 -> 2 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 1.25s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#4F8FF7" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#4F8FF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Left Step 2: Data Normalization -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="LEFT [02] Data Normalization — Canonicalizes ISO currencies, dates, Incoterms 2020, port codes (UN/LOCODE), and entity identifiers."
+               style="animation-delay: 1.35s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="2.5" />
+              <circle cx="5" cy="6" r="2" />
+              <circle cx="19" cy="6" r="2" />
+              <circle cx="5" cy="18" r="2" />
+              <circle cx="19" cy="18" r="2" />
+              <line x1="6.7" y1="7.4" x2="10.1" y2="10.3" />
+              <line x1="17.3" y1="7.4" x2="13.9" y2="10.3" />
+              <line x1="6.7" y1="16.6" x2="10.1" y2="13.7" />
+              <line x1="17.3" y1="16.6" x2="13.9" y2="13.7" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">Data Normalization</span>
+          </div>
+
+          <!-- Down Arrow 2 -> 3 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 1.55s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#4F8FF7" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#4F8FF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Left Step 3: Decimal-based Financial Calculations -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="LEFT [03] Decimal-based Financial Calculations — Executes exact fixed-point arithmetic for invoice totals, tolerances (±5%/10%), unit prices, and insured value."
+               style="animation-delay: 1.65s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="2" width="16" height="20" rx="2" />
+              <line x1="8" y1="6" x2="16" y2="6" />
+              <line x1="8" y1="11" x2="10" y2="11" />
+              <line x1="14" y1="11" x2="16" y2="11" />
+              <line x1="8" y1="15" x2="10" y2="15" />
+              <line x1="14" y1="15" x2="16" y2="15" />
+              <line x1="8" y1="19" x2="16" y2="19" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">Decimal-based Financial Calculations</span>
+          </div>
+
+          <!-- Down Arrow 3 -> 4 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 1.85s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#4F8FF7" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#4F8FF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Left Step 4: 22 Deterministic Verification Rules -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="LEFT [04] 22 Deterministic Verification Rules — Evaluates hard-coded UCP 600 compliance checks (expiry dates, latest shipment, port matching, tenor, currency)."
+               style="animation-delay: 1.95s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 11l3 3L22 4" />
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">22 Deterministic Verification Rules</span>
+          </div>
+
+          <!-- Down Arrow 4 -> 5 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 2.15s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#4F8FF7" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#4F8FF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Left Step 5: Cross-document Comparison -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="LEFT [05] Cross-document Comparison — Performs deterministic field-to-field reconciliation across LC, Invoice, Packing List, B/L, and Insurance Certificate."
+               style="animation-delay: 2.25s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="8" y="8" width="12" height="13" rx="2" />
+              <path d="M4 16V5a2 2 0 0 1 2-2h9" />
+              <line x1="11" y1="13" x2="17" y2="13" />
+              <line x1="11" y1="17" x2="15" y2="17" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">Cross-document Comparison</span>
+          </div>
+
+          <!-- Down Arrow 5 -> 6 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 2.45s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#4F8FF7" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#4F8FF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Left Step 6: Verified Discrepancy Findings -->
+          <div id="left-step-6" class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px] border-[#3B82F6]/60"
+               data-detail="LEFT [06] Verified Discrepancy Findings — Produces immutable, deterministic discrepancy records with locked compliance status and severity."
+               style="animation-delay: 2.55s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <path d="M9 15l2 2 4-4" />
+            </svg>
+            <span class="text-[16px] font-semibold text-[#F8FAFC]">Verified Discrepancy Findings</span>
+          </div>
+        </div>
+
+        <!-- =================================================================
+             RIGHT SIDE — AI INVESTIGATION ENGINE (Width: 655px)
+        ================================================================== -->
+        <div class="engine-right-box anim-fade-up w-[655px] h-full px-[24px] py-[18px] flex flex-col justify-between" style="animation-delay: 0.75s;">
+          <!-- Engine Header -->
+          <div class="flex items-center justify-center gap-[10px] pb-[4px]">
+            <!-- Monoline Brain / Neural Circuit SVG -->
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.54Z" />
+              <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.54Z" />
+            </svg>
+            <h2 class="text-[18.5px] font-bold uppercase tracking-[0.045em] text-[#A78BFA]">
+              AI INVESTIGATION ENGINE
+            </h2>
+          </div>
+
+          <!-- Right Step 1: Discrepancy Findings -->
+          <div id="right-step-1" class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px] border-[#8B5CF6]/60"
+               data-detail="RIGHT [01] Discrepancy Findings — Receives read-only verified discrepancy payloads from the Deterministic Engine as investigation triggers."
+               style="animation-delay: 3.15s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="9" y1="13" x2="15" y2="13" />
+              <line x1="9" y1="17" x2="13" y2="17" />
+            </svg>
+            <span class="text-[16px] font-semibold text-[#F8FAFC]">Discrepancy Findings</span>
+          </div>
+
+          <!-- Down Arrow 1 -> 2 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 3.35s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#9D7BFF" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#9D7BFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Right Step 2: Cross-document Evidence Retrieval -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="RIGHT [02] Cross-document Evidence Retrieval — Extracts exact source clauses, page numbers, and conflicting field spans across all trade documents."
+               style="animation-delay: 3.45s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h7" />
+              <polyline points="14 2 14 8 20 8" />
+              <circle cx="16.5" cy="16.5" r="3.5" />
+              <line x1="19.2" y1="19.2" x2="21.5" y2="21.5" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">Cross-document Evidence Retrieval</span>
+          </div>
+
+          <!-- Down Arrow 2 -> 3 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 3.65s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#9D7BFF" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#9D7BFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Right Step 3: UCP 600 / ISBP 821 Regulatory RAG -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="RIGHT [03] UCP 600 / ISBP 821 Regulatory RAG — Retrieves authoritative ICC UCP 600 articles and ISBP 821 banking practice paragraphs relevant to the finding."
+               style="animation-delay: 3.75s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <ellipse cx="12" cy="5" rx="8" ry="3" />
+              <path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+              <path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">UCP 600 / ISBP 821 Regulatory RAG</span>
+          </div>
+
+          <!-- Down Arrow 3 -> 4 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 3.95s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#9D7BFF" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#9D7BFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Right Step 4: Pydantic AI Investigation Agent -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="RIGHT [04] Pydantic AI Investigation Agent — Type-safe agentic reasoning constrained by strict schemas; prohibited from altering compliance status or severity."
+               style="animation-delay: 4.05s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="16" height="16" rx="3" />
+              <rect x="9" y="9" width="6" height="6" rx="1" />
+              <line x1="9" y1="1" x2="9" y2="4" />
+              <line x1="15" y1="1" x2="15" y2="4" />
+              <line x1="9" y1="20" x2="9" y2="23" />
+              <line x1="15" y1="20" x2="15" y2="23" />
+              <line x1="20" y1="9" x2="23" y2="9" />
+              <line x1="20" y1="14" x2="23" y2="14" />
+              <line x1="1" y1="9" x2="4" y2="9" />
+              <line x1="1" y1="14" x2="4" y2="14" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">Pydantic AI Investigation Agent</span>
+          </div>
+
+          <!-- Down Arrow 4 -> 5 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 4.25s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#9D7BFF" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#9D7BFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Right Step 5: Evidence-grounded Explanation -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="RIGHT [05] Evidence-grounded Explanation — Synthesizes cited regulatory rationale and direct document excerpts explaining why each discrepancy occurred."
+               style="animation-delay: 4.35s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="20" y1="20" x2="16.2" y2="16.2" />
+              <line x1="8.5" y1="11" x2="13.5" y2="11" />
+              <line x1="11" y1="8.5" x2="11" y2="13.5" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">Evidence-grounded Explanation</span>
+          </div>
+
+          <!-- Down Arrow 5 -> 6 -->
+          <div class="anim-fade flex justify-center" style="animation-delay: 4.55s;">
+            <svg width="16" height="18" viewBox="0 0 16 18" fill="none">
+              <line x1="8" y1="0" x2="8" y2="15" stroke="#9D7BFF" stroke-width="1.5" />
+              <polyline points="4,11 8,15.5 12,11" stroke="#9D7BFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <!-- Right Step 6: Human-readable Recommendations -->
+          <div class="step-card anim-fade-up h-[48px] px-[20px] flex items-center justify-center gap-[12px]"
+               data-detail="RIGHT [06] Human-readable Recommendations — Generates actionable amendment guidance for trade operations teams without modifying compliance state."
+               style="animation-delay: 4.65s;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="20" y1="20" x2="16.2" y2="16.2" />
+              <polyline points="8.5 11.2 10.3 13 13.8 9.2" />
+            </svg>
+            <span class="text-[16px] font-medium text-[#F1F5F9]">Human-readable Recommendations</span>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- =====================================================================
+           CENTRAL ORTHOGONAL INTER-ENGINE BRIDGE CONNECTOR (SVG Overlay)
+           Exits right of Left Step 6 (x=721, y=652) -> Center Gutter (x=800)
+           -> Travels up to Right Step 1 (y=260) -> Enters left of Right Step 1 (x=879)
+      ====================================================================== -->
+      <svg class="absolute inset-0 w-full h-full pointer-events-none z-20" viewBox="0 0 1600 900" fill="none">
+        <defs>
+          <linearGradient id="bridgeGrad" x1="721" y1="652" x2="879" y2="260" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#4F8FF7" />
+            <stop offset="50%" stop-color="#818CF8" />
+            <stop offset="100%" stop-color="#9D7BFF" />
+          </linearGradient>
+        </defs>
+
+        <!-- Orthogonal Connector Line -->
+        <path id="bridge-path"
+              d="M 721 652 H 800 V 260 H 876"
+              stroke="url(#bridgeGrad)"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="draw-line bridge-glow"
+              style="animation-delay: 2.75s;" />
+
+        <!-- Crisp Arrowhead entering Right Step 1 -->
+        <polyline points="870,255 877,260 870,265"
+                  stroke="#9D7BFF"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="anim-fade"
+                  style="animation-delay: 3.1s;" />
+
+        <!-- Subtle Hand-off Pill Label on Vertical Bridge -->
+        <g class="anim-fade" style="animation-delay: 2.95s;">
+          <rect x="767" y="438" width="66" height="22" rx="4" fill="#131824" stroke="#475569" stroke-width="1" />
+          <text x="800" y="452.5" text-anchor="middle" fill="#CBD5E1" font-size="10" font-weight="600" letter-spacing="0.06em" font-family="JetBrains Mono, monospace">HANDOFF</text>
+        </g>
+
+        <!-- Ambient Animated Luminous Data Packet along Orthogonal Bridge -->
+        <circle r="4" fill="#C4B5FD" class="flow-packet" style="filter: drop-shadow(0 0 6px #A78BFA);">
+          <animateMotion dur="3.4s" repeatCount="indefinite" path="M 721 652 H 800 V 260 H 876" />
+        </circle>
+      </svg>
+
+      <!-- =====================================================================
+           3. BOTTOM GOVERNANCE & SHARED FINAL OUTPUT ROW (y: 716px – 842px)
+      ====================================================================== -->
+      <section class="relative z-10 w-full px-[90px] mt-[22px] flex items-stretch justify-between" style="height: 122px;">
+
+        <!-- BOTTOM-LEFT GOVERNANCE CARD -->
+        <div class="gov-left-box anim-fade-up w-[375px] h-full px-[28px] flex flex-col items-center justify-center text-center"
+             data-detail="GOVERNANCE RULE (LEFT) — Deterministic Engine is the sole authority for compliance status, discrepancy severity, and rule pass/fail."
+             style="animation-delay: 4.9s;">
+          <span class="text-[11px] font-mono-tech uppercase tracking-[0.12em] text-[#60A5FA] mb-[6px]">DETERMINISTIC AUTHORITY</span>
+          <p class="text-[16.5px] font-medium text-[#F1F5F9] leading-[1.38]">
+            Owns compliance<br />status and severity
+          </p>
+        </div>
+
+        <!-- BOTTOM-CENTER SHARED FINAL OUTPUT BOX -->
+        <div class="shared-output-box anim-fade-up w-[550px] h-full px-[28px] py-[14px] flex items-center justify-between"
+             style="animation-delay: 5.1s;">
+
+          <!-- Output Node 1: Audit Results -->
+          <div class="flex flex-col items-center justify-center text-center w-[125px] group cursor-pointer"
+               data-detail="SHARED OUTPUT [01] Audit Results — Structured pass/fail compliance verdict and severity classification from the Deterministic Engine.">
+            <div class="w-[38px] h-[38px] rounded-[7px] bg-[#1A2232] border border-[#334155] group-hover:border-[#60A5FA] transition flex items-center justify-center mb-[8px]">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E2E8F0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <polyline points="9 14 11 16 15 12" />
+              </svg>
+            </div>
+            <span class="text-[14.5px] font-medium text-[#F1F5F9] leading-[1.28]">Audit<br />Results</span>
+          </div>
+
+          <!-- Arrow 1 -> 2 -->
+          <svg width="36" height="16" viewBox="0 0 36 16" fill="none" class="shrink-0">
+            <line x1="2" y1="8" x2="32" y2="8" stroke="#64748B" stroke-width="1.5" />
+            <polyline points="27,3.5 32.5,8 27,12.5" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+
+          <!-- Output Node 2: Evidence-backed Findings -->
+          <div class="flex flex-col items-center justify-center text-center w-[145px] group cursor-pointer"
+               data-detail="SHARED OUTPUT [02] Evidence-backed Findings — Combines locked deterministic status with UCP 600 / ISBP 821 citations and document spans.">
+            <div class="w-[38px] h-[38px] rounded-[7px] bg-[#1A2232] border border-[#334155] group-hover:border-[#A78BFA] transition flex items-center justify-center mb-[8px]">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E2E8F0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="8" y1="13" x2="12" y2="13" />
+                <polyline points="13 16 14.5 17.5 17.5 14.5" />
+              </svg>
+            </div>
+            <span class="text-[14.5px] font-medium text-[#F1F5F9] leading-[1.28]">Evidence-backed<br />Findings</span>
+          </div>
+
+          <!-- Arrow 2 -> 3 -->
+          <svg width="36" height="16" viewBox="0 0 36 16" fill="none" class="shrink-0">
+            <line x1="2" y1="8" x2="32" y2="8" stroke="#64748B" stroke-width="1.5" />
+            <polyline points="27,3.5 32.5,8 27,12.5" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+
+          <!-- Output Node 3: PDF Audit Report -->
+          <div class="flex flex-col items-center justify-center text-center w-[125px] group cursor-pointer"
+               data-detail="SHARED OUTPUT [03] PDF Audit Report — Bank-ready executive discrepancy report for trade finance operations and audit trails.">
+            <div class="w-[38px] h-[38px] rounded-[7px] bg-[#1A2232] border border-[#334155] group-hover:border-[#F8FAFC] transition flex items-center justify-center mb-[8px]">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E2E8F0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <text x="12" y="17.5" text-anchor="middle" fill="#E2E8F0" stroke="none" font-size="6.2" font-weight="700" font-family="Inter, sans-serif">PDF</text>
+              </svg>
+            </div>
+            <span class="text-[14.5px] font-medium text-[#F1F5F9] leading-[1.28]">PDF Audit<br />Report</span>
+          </div>
+
+        </div>
+
+        <!-- BOTTOM-RIGHT GOVERNANCE CARD -->
+        <div class="gov-right-box anim-fade-up w-[375px] h-full px-[22px] flex flex-col items-center justify-center text-center"
+             data-detail="GOVERNANCE GUARDRAIL (RIGHT) — AI Investigation Engine explains findings and recommends actions; it can never approve, reject, waive, or alter status."
+             style="animation-delay: 4.9s;">
+          <span class="text-[11px] font-mono-tech uppercase tracking-[0.12em] text-[#A78BFA] mb-[5px]">AI GUARDRAIL BOUNDARY</span>
+          <p class="text-[15px] font-medium text-[#F1F5F9] leading-[1.36]">
+            Investigates and explains findings.<br />
+            <span class="text-[#CBD5E1] font-normal">Never approves, rejects, waives, or changes compliance status.</span>
+          </p>
+        </div>
+
+      </section>
+
+      <!-- Converging Horizontal Arrows from Bottom Governance Cards into Shared Output Box -->
+      <svg class="absolute inset-0 w-full h-full pointer-events-none z-20" viewBox="0 0 1600 900" fill="none">
+        <!-- Left Governance (x=465) -> Shared Output (x=525) at y=777 -->
+        <line x1="465" y1="777" x2="521" y2="777" stroke="#4F8FF7" stroke-width="1.75" class="draw-line" style="animation-delay: 5.25s;" />
+        <polyline points="515,772 522,777 515,782" stroke="#4F8FF7" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="anim-fade" style="animation-delay: 5.45s;" />
+
+        <!-- Right Governance (x=1135) -> Shared Output (x=1075) at y=777 -->
+        <line x1="1135" y1="777" x2="1079" y2="777" stroke="#9D7BFF" stroke-width="1.75" class="draw-line" style="animation-delay: 5.25s;" />
+        <polyline points="1085,772 1078,777 1085,782" stroke="#9D7BFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="anim-fade" style="animation-delay: 5.45s;" />
+
+        <!-- Ambient Converging Pulses -->
+        <circle r="3.5" fill="#60A5FA" class="flow-packet">
+          <animateMotion dur="2.6s" repeatCount="indefinite" path="M 465 777 H 521" />
+        </circle>
+        <circle r="3.5" fill="#A78BFA" class="flow-packet">
+          <animateMotion dur="2.6s" repeatCount="indefinite" path="M 1135 777 H 1079" />
+        </circle>
+      </svg>
+
+      <!-- =====================================================================
+           4. BOTTOM MARGIN ARCHITECTURAL STATUS BAR & CONTROLS (y ≈ 868px)
+      ====================================================================== -->
+      <footer class="absolute bottom-[14px] left-[90px] right-[90px] h-[28px] flex items-center justify-between z-30">
+        <!-- Architectural Rule Badge & Interactive Node Inspector -->
+        <div class="flex items-center gap-[10px] text-[12px] text-[#94A3B8] truncate max-w-[1140px]">
+          <span class="inline-flex items-center gap-[6px] px-[9px] py-[2px] rounded bg-[#141B27] border border-[#2D3748] font-mono-tech text-[11px] text-[#CBD5E1] shrink-0">
+            <span class="w-[6px] h-[6px] rounded-full bg-[#4F8FF7]"></span>
+            <span class="w-[6px] h-[6px] rounded-full bg-[#9D7BFF]"></span>
+            SEPARATION OF CONCERNS
+          </span>
+          <span id="inspector-text" class="truncate text-[#94A3B8]">
+            Hover or click any module to inspect architectural responsibilities.
+          </span>
+        </div>
+
+        <!-- Subtle Replay & Live Flow Controls -->
+        <div class="flex items-center gap-[8px] shrink-0">
+          <button id="btn-replay" type="button"
+                  class="px-[11px] py-[3px] rounded-[6px] bg-[#131822] hover:bg-[#1E2636] border border-[#2D3748] text-[11.5px] font-medium text-[#CBD5E1] hover:text-white transition flex items-center gap-[6px] cursor-pointer">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+            <span>Replay</span>
+          </button>
+
+          <button id="btn-flow" type="button"
+                  class="px-[11px] py-[3px] rounded-[6px] bg-[#131822] hover:bg-[#1E2636] border border-[#2D3748] text-[11.5px] font-medium text-[#CBD5E1] hover:text-white transition flex items-center gap-[6px] cursor-pointer">
+            <span id="flow-dot" class="w-[7px] h-[7px] rounded-full bg-[#60A5FA] transition-colors"></span>
+            <span>Live Flow</span>
+          </button>
+        </div>
+      </footer>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const wrapper = document.getElementById('stage-wrapper');
+      const stage = document.getElementById('presentation-stage');
+      const btnReplay = document.getElementById('btn-replay');
+      const btnFlow = document.getElementById('btn-flow');
+      const flowDot = document.getElementById('flow-dot');
+      const inspectorText = document.getElementById('inspector-text');
+      const interactiveNodes = Array.from(document.querySelectorAll('[data-detail]'));
+
+      const DEFAULT_HINT = 'Hover or click any module to inspect architectural responsibilities.';
+      let liveFlowActive = true;
+      let lockedNode = null;
+
+      // 1. Dynamic 16:9 Stage Scaling via ResizeObserver (Zero Clipping / Zero Scroll)
+      function updateStageScale() {
+        const vw = wrapper.clientWidth;
+        const vh = wrapper.clientHeight;
+        const padding = 24;
+        const scaleX = (vw - padding) / 1600;
+        const scaleY = (vh - padding) / 900;
+        const scale = Math.min(scaleX, scaleY);
+        stage.style.transform = `scale(${scale})`;
+      }
+
+      const resizeObserver = new ResizeObserver(updateStageScale);
+      resizeObserver.observe(wrapper);
+      updateStageScale();
+
+      // Enable Live Flow packets once initial entrance settles
+      stage.classList.add('live-flow-enabled');
+
+      // 2. Replay Entrance Choreography
+      btnReplay.addEventListener('click', () => {
+        stage.classList.remove('stage-playing');
+        void stage.offsetWidth;
+        stage.classList.add('stage-playing');
+      });
+
+      // 3. Toggle Ambient Live Signal Flow
+      btnFlow.addEventListener('click', () => {
+        liveFlowActive = !liveFlowActive;
+        if (liveFlowActive) {
+          stage.classList.add('live-flow-enabled');
+          flowDot.classList.remove('bg-slate-600');
+          flowDot.classList.add('bg-[#60A5FA]');
+        } else {
+          stage.classList.remove('live-flow-enabled');
+          flowDot.classList.remove('bg-[#60A5FA]');
+          flowDot.classList.add('bg-slate-600');
+        }
+      });
+
+      // 4. Interactive Architectural Module Inspector
+      interactiveNodes.forEach((node) => {
+        node.addEventListener('mouseenter', () => {
+          if (!lockedNode) {
+            inspectorText.textContent = node.getAttribute('data-detail');
+            inspectorText.classList.remove('text-[#94A3B8]');
+            inspectorText.classList.add('text-[#E2E8F0]');
+          }
+        });
+
+        node.addEventListener('mouseleave', () => {
+          if (!lockedNode) {
+            inspectorText.textContent = DEFAULT_HINT;
+            inspectorText.classList.remove('text-[#E2E8F0]');
+            inspectorText.classList.add('text-[#94A3B8]');
+          }
+        });
+
+        node.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (lockedNode === node) {
+            node.classList.remove('active-node');
+            lockedNode = null;
+            inspectorText.textContent = DEFAULT_HINT;
+            inspectorText.classList.remove('text-[#E2E8F0]');
+            inspectorText.classList.add('text-[#94A3B8]');
+          } else {
+            if (lockedNode) lockedNode.classList.remove('active-node');
+            lockedNode = node;
+            node.classList.add('active-node');
+            inspectorText.textContent = node.getAttribute('data-detail');
+            inspectorText.classList.remove('text-[#94A3B8]');
+            inspectorText.classList.add('text-[#E2E8F0]');
+          }
+        });
+      });
+
+      stage.addEventListener('click', () => {
+        if (lockedNode) {
+          lockedNode.classList.remove('active-node');
+          lockedNode = null;
+          inspectorText.textContent = DEFAULT_HINT;
+          inspectorText.classList.remove('text-[#E2E8F0]');
+          inspectorText.classList.add('text-[#94A3B8]');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deterministic Compliance Verification — TradeLoom</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-viewport: #0B0E14;
+      --bg-stage: #0F131A;
+      --border-frame: #1E2634;
+      --card-surface: #141A24;
+      --card-sub: #18202D;
+      --border-blue: #2B4268;
+      --border-blue-active: #4F8FF7;
+      --border-slate: #263244;
+      --text-white: #F3F6FA;
+      --text-muted: #8E9BAE;
+      --accent-blue: #4F8FF7;
+      --accent-green: #22C55E;
+      --accent-red: #EF4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg-viewport);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Responsive Viewport Wrapper & Fixed 1600x900 16:9 Virtual Stage */
+    #stage-viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #presentation-stage {
+      width: 1600px;
+      height: 900px;
+      background:
+        radial-gradient(ellipse 75% 60% at 50% 48%, rgba(25, 34, 49, 0.45) 0%, transparent 75%),
+        var(--bg-stage);
+      border: 1px solid var(--border-frame);
+      border-radius: 16px;
+      box-shadow:
+        0 34px 96px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(255, 255, 255, 0.025) inset;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      transform-origin: center center;
+      user-select: none;
+    }
+
+    /* Subtle Engineering Dot Matrix */
+    .engineering-grid {
+      background-image: radial-gradient(rgba(142, 155, 174, 0.11) 1px, transparent 1px);
+      background-size: 26px 26px;
+    }
+
+    /* Highlight Pills */
+    .highlight-pill {
+      background-color: #131923;
+      border: 1px solid #2A3548;
+      border-radius: 8px;
+      transition: border-color 0.25s ease, background-color 0.25s ease, transform 0.25s ease;
+      cursor: pointer;
+    }
+
+    .highlight-pill:hover,
+    .highlight-pill.is-selected {
+      background-color: #192232;
+      border-color: #4F8FF7;
+      transform: translateY(-1px);
+    }
+
+    /* Stage Containers */
+    .stage-box-blue {
+      background-color: var(--card-surface);
+      border: 1.5px solid var(--border-blue);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(79, 143, 247, 0.08);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .stage-box-slate {
+      background-color: var(--card-surface);
+      border: 1.5px solid var(--border-slate);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+    }
+
+    .stage-box-blue:hover,
+    .stage-box-blue.is-selected,
+    .stage-box-slate:hover,
+    .stage-box-slate.is-selected {
+      border-color: #4F8FF7;
+      box-shadow: 0 0 24px rgba(79, 143, 247, 0.16);
+    }
+
+    /* Inner Item Cards (Stage 01 Docs & Stage 03 Rules) */
+    .inner-item-card {
+      background-color: var(--card-sub);
+      border: 1px solid #283549;
+      border-radius: 7px;
+      transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+      cursor: pointer;
+    }
+
+    .inner-item-card:hover,
+    .inner-item-card.is-selected {
+      background-color: #1E293B;
+      border-color: #4F8FF7;
+      transform: translateX(2px);
+    }
+
+    /* Stage 05 Classification Status Rows */
+    .status-row-pass {
+      background-color: #142A24;
+      border: 1px solid #255743;
+      border-radius: 7px;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      cursor: pointer;
+    }
+    .status-row-pass:hover,
+    .status-row-pass.is-selected {
+      border-color: #22C55E;
+      box-shadow: 0 0 16px rgba(34, 197, 94, 0.18);
+      transform: translateX(2px);
+    }
+
+    .status-row-discrepancy {
+      background-color: #2B181E;
+      border: 1px solid #632832;
+      border-radius: 7px;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      cursor: pointer;
+    }
+    .status-row-discrepancy:hover,
+    .status-row-discrepancy.is-selected {
+      border-color: #EF4444;
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.2);
+      transform: translateX(2px);
+    }
+
+    .status-row-missing {
+      background-color: #1A212E;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      cursor: pointer;
+    }
+    .status-row-missing:hover,
+    .status-row-missing.is-selected {
+      border-color: #64748B;
+      box-shadow: 0 0 16px rgba(100, 116, 139, 0.18);
+      transform: translateX(2px);
+    }
+
+    /* Calm Executive Entrance Choreography */
+    .seq-reveal {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .is-playing .seq-reveal {
+      animation: executiveFadeUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes executiveFadeUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* Dynamic SVG Connector Drawing */
+    .connector-path {
+      fill: none;
+      stroke: #4D6282;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: stroke 0.3s ease;
+    }
+
+    .is-playing .connector-path {
+      animation: drawConnector 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes drawConnector {
+      to {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    .connector-arrow {
+      fill: none;
+      stroke: #6482AD;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0;
+    }
+
+    .is-playing .connector-arrow {
+      animation: fadeArrow 0.55s ease forwards;
+    }
+
+    @keyframes fadeArrow {
+      to {
+        opacity: 1;
+      }
+    }
+
+    /* Ambient Traveling Pulse Visibility */
+    .flow-pulse {
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+
+    .live-flow-on .flow-pulse {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="stage-viewport">
+    <main id="presentation-stage" class="engineering-grid is-playing live-flow-on" role="region" aria-label="Deterministic Compliance Verification Architecture">
+
+      <!-- Subtle Technical Circuit-Board Line Patterns at Top & Bottom Edges -->
+      <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1600 900" fill="none" style="opacity: 0.22;">
+        <!-- Top-Left Circuit Bus -->
+        <path d="M0 36 H185 L212 63 H395" stroke="#2D3B52" stroke-width="1.2" />
+        <circle cx="399" cy="63" r="3" stroke="#3E5272" stroke-width="1.2" />
+        <path d="M52 0 V24 L74 46 H165" stroke="#243044" stroke-width="1" />
+        <path d="M24 140 V310 L40 326 V540" stroke="#243044" stroke-width="1" />
+        <circle cx="40" cy="544" r="2.5" stroke="#3E5272" stroke-width="1" />
+
+        <!-- Top-Right Circuit Bus -->
+        <path d="M1600 36 H1415 L1388 63 H1205" stroke="#2D3B52" stroke-width="1.2" />
+        <circle cx="1201" cy="63" r="3" stroke="#3E5272" stroke-width="1.2" />
+        <path d="M1548 0 V24 L1526 46 H1435" stroke="#243044" stroke-width="1" />
+        <path d="M1576 140 V310 L1560 326 V540" stroke="#243044" stroke-width="1" />
+        <circle cx="1560" cy="544" r="2.5" stroke="#3E5272" stroke-width="1" />
+
+        <!-- Bottom-Left Circuit Bus -->
+        <path d="M0 842 H240 L266 816 H460" stroke="#2D3B52" stroke-width="1.2" />
+        <circle cx="464" cy="816" r="3" stroke="#3E5272" stroke-width="1.2" />
+        <path d="M88 900 V872 L108 852 H215" stroke="#243044" stroke-width="1" />
+
+        <!-- Bottom-Right Circuit Bus -->
+        <path d="M1600 842 H1360 L1334 816 H1140" stroke="#2D3B52" stroke-width="1.2" />
+        <circle cx="1136" cy="816" r="3" stroke="#3E5272" stroke-width="1.2" />
+        <path d="M1512 900 V872 L1492 852 H1385" stroke="#243044" stroke-width="1" />
+      </svg>
+
+      <!-- Dynamic Orthogonal SVG Connector Layer (Computed from Real Element Edges) -->
+      <svg id="connectors-svg" class="absolute inset-0 w-full h-full pointer-events-none z-20" viewBox="0 0 1600 900" fill="none">
+        <defs>
+          <filter id="pulseGlow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <g id="connector-paths-group"></g>
+        <g id="connector-pulses-group"></g>
+      </svg>
+
+      <!-- =====================================================================
+           1. HEADER & 3 HIGHLIGHT PILLS (Top padding: 44px)
+      ====================================================================== -->
+      <header class="relative z-10 w-full flex flex-col items-center" style="padding-top: 44px;">
+        <h1 class="seq-reveal text-[46px] font-semibold tracking-[-0.018em] text-[#F3F6FA] leading-[1.12]" style="animation-delay: 0.1s;">
+          Deterministic Compliance Verification
+        </h1>
+
+        <!-- 3 Highlight Pills -->
+        <div class="seq-reveal mt-[20px] flex items-center justify-center gap-[16px]" style="animation-delay: 0.35s;">
+
+          <!-- Pill 1: Python Decimal Arithmetic -->
+          <div class="highlight-pill px-[18px] py-[9px] flex items-center gap-[10px]"
+               data-info="Python Decimal Arithmetic — Exact fixed-point Decimal('0.00') financial arithmetic eliminates IEEE-754 floating-point rounding drift in LC amount, unit price, and tolerance math.">
+            <!-- Python / Branching Calculation Vector Icon -->
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3H8.5A2.5 2.5 0 0 0 6 5.5V8h6v1.5H5.5A2.5 2.5 0 0 0 3 12v3.5A2.5 2.5 0 0 0 5.5 18H7v-2.5A2.5 2.5 0 0 1 9.5 13h5A2.5 2.5 0 0 0 17 10.5v-5A2.5 2.5 0 0 0 14.5 3H12z" />
+              <circle cx="9" cy="5.7" r="0.8" fill="#60A5FA" stroke="none" />
+              <path d="M12 21h3.5a2.5 2.5 0 0 0 2.5-2.5V16h-6v-1.5h6.5a2.5 2.5 0 0 0 2.5-2.5V8.5A2.5 2.5 0 0 0 18.5 6H17v2.5A2.5 2.5 0 0 1 14.5 11h-5A2.5 2.5 0 0 0 7 13.5v5A2.5 2.5 0 0 0 9.5 21H12z" />
+              <circle cx="15" cy="18.3" r="0.8" fill="#60A5FA" stroke="none" />
+            </svg>
+            <span class="text-[15.5px] font-medium text-[#E2E8F0] tracking-[0.005em]">Python Decimal Arithmetic</span>
+          </div>
+
+          <!-- Pill 2: UCP 600 & ISBP 821 -->
+          <div class="highlight-pill px-[18px] py-[9px] flex items-center gap-[10px]"
+               data-info="UCP 600 & ISBP 821 — International Chamber of Commerce documentary credit rules codified into deterministic, auditable verification predicates.">
+            <!-- Gear / Standard Seal Vector Icon -->
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span class="text-[15.5px] font-medium text-[#E2E8F0] tracking-[0.005em]">UCP 600 &amp; ISBP 821</span>
+          </div>
+
+          <!-- Pill 3: Deterministic Rule Execution -->
+          <div class="highlight-pill px-[18px] py-[9px] flex items-center gap-[10px]"
+               data-info="Deterministic Rule Execution — Pure, reproducible state transitions: identical normalized trade documents always produce bit-for-bit identical audit outcomes.">
+            <!-- Clipboard-Check / Rule Vector Icon -->
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+              <rect x="8" y="2" width="8" height="4" rx="1" />
+              <polyline points="9 14 11 16 15 12" />
+            </svg>
+            <span class="text-[15.5px] font-medium text-[#E2E8F0] tracking-[0.005em]">Deterministic Rule Execution</span>
+          </div>
+
+        </div>
+      </header>
+
+      <!-- =====================================================================
+           2. FIVE-COLUMN PIPELINE GRID (Left to Right across 1600px Canvas)
+      ====================================================================== -->
+      <section class="relative z-10 w-full px-[64px] mt-[36px] flex items-stretch justify-between" style="height: 618px;">
+
+        <!-- =================================================================
+             COLUMN 1: 01 | INPUT DATA (Width: 274px)
+        ================================================================== -->
+        <div class="seq-reveal w-[274px] flex flex-col" style="animation-delay: 0.6s;">
+          <div class="text-center mb-[14px] text-[15px] font-semibold tracking-[0.06em] uppercase">
+            <span class="text-[#8E9BAE]">01</span>
+            <span class="text-[#475569] mx-1.5">|</span>
+            <span class="text-[#CBD5E1]">INPUT DATA</span>
+          </div>
+
+          <div id="card-01" class="stage-box-blue flex-1 p-[18px] flex flex-col justify-between"
+               data-info="Stage 01 [INPUT DATA] — Strongly-typed, canonicalized JSON payloads parsed from the 5 core documentary credit instruments.">
+            <p class="text-[15.5px] font-medium text-[#E2E8F0] leading-[1.35] mb-[10px]">
+              Normalized Data<br />from:
+            </p>
+
+            <div class="flex flex-col gap-[12px] my-auto">
+              <!-- Doc 1: Letter of Credit -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Normalized Document [1/5]: Letter of Credit — Credit number, expiry date/place, latest shipment date, tolerance %, amount, currency, and required docs.">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="8" y1="13" x2="16" y2="13" />
+                  <line x1="8" y1="17" x2="13" y2="17" />
+                </svg>
+                <span class="text-[15px] font-medium text-[#F1F5F9] leading-[1.25]">Letter of Credit</span>
+              </div>
+
+              <!-- Doc 2: Commercial Invoice -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Normalized Document [2/5]: Commercial Invoice — Seller/buyer entities, unit pricing, line-item totals, currency code, and Incoterms.">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="8" y1="13" x2="16" y2="13" />
+                  <line x1="8" y1="17" x2="13" y2="17" />
+                </svg>
+                <span class="text-[15px] font-medium text-[#F1F5F9] leading-[1.25]">Commercial<br />Invoice</span>
+              </div>
+
+              <!-- Doc 3: Packing List -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Normalized Document [3/5]: Packing List — Carton counts, net/gross weights, cubic measurements, and itemized SKU quantities.">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="8" y1="13" x2="16" y2="13" />
+                  <line x1="8" y1="17" x2="13" y2="17" />
+                </svg>
+                <span class="text-[15px] font-medium text-[#F1F5F9] leading-[1.25]">Packing List</span>
+              </div>
+
+              <!-- Doc 4: Bill of Lading -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Normalized Document [4/5]: Bill of Lading — Clean on-board date, port of loading/discharge, consignee, notify party, and freight terms.">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="8" y1="13" x2="16" y2="13" />
+                  <line x1="8" y1="17" x2="13" y2="17" />
+                </svg>
+                <span class="text-[15px] font-medium text-[#F1F5F9] leading-[1.25]">Bill of Lading</span>
+              </div>
+
+              <!-- Doc 5: Insurance Certificate -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Normalized Document [5/5]: Insurance Certificate — Insured amount (≥110% CIF/CIP), currency match, issuance date ≤ shipment date, and Institute Cargo Clauses.">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="8" y1="13" x2="16" y2="13" />
+                  <line x1="8" y1="17" x2="13" y2="17" />
+                </svg>
+                <span class="text-[15px] font-medium text-[#F1F5F9] leading-[1.25]">Insurance<br />Certificate</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- =================================================================
+             COLUMN 2: 02 | COMPARE (Width: 226px, Vertically Centered Card)
+        ================================================================== -->
+        <div class="seq-reveal w-[226px] flex flex-col" style="animation-delay: 1.05s;">
+          <div class="text-center mb-[14px] text-[15px] font-semibold tracking-[0.06em] uppercase">
+            <span class="text-[#8E9BAE]">02</span>
+            <span class="text-[#475569] mx-1.5">|</span>
+            <span class="text-[#CBD5E1]">COMPARE</span>
+          </div>
+
+          <div class="flex-1 flex items-center justify-center">
+            <div id="card-02" class="stage-box-slate w-full h-[182px] px-[18px] flex flex-col items-center justify-center text-center cursor-pointer"
+                 data-info="Stage 02 [COMPARE] — Cross-Document Comparison Engine aligns shared fields across all 5 trade documents into a unified relational verification graph.">
+              <!-- Network / Comparison Node Vector Icon -->
+              <div class="w-[46px] h-[46px] rounded-lg bg-[#1A2333] border border-[#2D3D56] flex items-center justify-center mb-[14px]">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="2.6" />
+                  <circle cx="5" cy="5.5" r="2" />
+                  <circle cx="19" cy="5.5" r="2" />
+                  <circle cx="5" cy="18.5" r="2" />
+                  <circle cx="19" cy="18.5" r="2" />
+                  <line x1="6.7" y1="7" x2="10.1" y2="10.2" />
+                  <line x1="17.3" y1="7" x2="13.9" y2="10.2" />
+                  <line x1="6.7" y1="17" x2="10.1" y2="13.8" />
+                  <line x1="17.3" y1="17" x2="13.9" y2="13.8" />
+                </svg>
+              </div>
+              <p class="text-[16px] font-medium text-[#F3F6FA] leading-[1.35]">
+                Cross-Document<br />Comparison<br />Engine
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- =================================================================
+             COLUMN 3: 03 | RULES (Width: 312px)
+        ================================================================== -->
+        <div class="seq-reveal w-[312px] flex flex-col" style="animation-delay: 1.5s;">
+          <div class="text-center mb-[14px] text-[15px] font-semibold tracking-[0.06em] uppercase">
+            <span class="text-[#8E9BAE]">03</span>
+            <span class="text-[#475569] mx-1.5">|</span>
+            <span class="text-[#CBD5E1]">RULES</span>
+          </div>
+
+          <div id="card-03" class="stage-box-blue flex-1 p-[18px] flex flex-col justify-between"
+               data-info="Stage 03 [RULES] — Deterministic rule domains evaluating UCP 600 & ISBP 821 compliance constraints using exact Decimal arithmetic.">
+            <p class="text-[15.5px] font-medium text-[#E2E8F0] leading-[1.35] mb-[8px]">
+              Rule Evaluation:
+            </p>
+
+            <div class="flex flex-col gap-[10px] my-auto">
+              <!-- Rule Domain 1: Amount and Currency Matching -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Rule Domain [1/6]: Amount and Currency Matching — Verifies invoice total ≤ LC available balance and strict ISO-4217 currency consistency (UCP 600 Art. 18).">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" />
+                  <circle cx="15" cy="15" r="2.5" />
+                  <line x1="8" y1="11" x2="13" y2="11" />
+                  <line x1="8" y1="15" x2="10" y2="15" />
+                </svg>
+                <span class="text-[14.5px] font-medium text-[#F1F5F9] leading-[1.28]">Amount and<br />Currency Matching</span>
+              </div>
+
+              <!-- Rule Domain 2: Quantity and Tolerance Checks -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Rule Domain [2/6]: Quantity and Tolerance Checks — Evaluates ±5% bulk quantity tolerance and LC-specified tolerance bands via Decimal arithmetic (UCP 600 Art. 30).">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" />
+                  <circle cx="15" cy="15" r="2.5" />
+                  <line x1="8" y1="11" x2="13" y2="11" />
+                  <line x1="8" y1="15" x2="10" y2="15" />
+                </svg>
+                <span class="text-[14.5px] font-medium text-[#F1F5F9] leading-[1.28]">Quantity and<br />Tolerance Checks</span>
+              </div>
+
+              <!-- Rule Domain 3: Shipment Date Validation -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Rule Domain [3/6]: Shipment Date Validation — Enforces on-board date ≤ latest shipment date, presentation ≤ 21 days, and LC expiry bounds (UCP 600 Art. 6 & 14c).">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" />
+                  <circle cx="15" cy="15" r="2.5" />
+                  <line x1="8" y1="11" x2="13" y2="11" />
+                  <line x1="8" y1="15" x2="10" y2="15" />
+                </svg>
+                <span class="text-[14.5px] font-medium text-[#F1F5F9] leading-[1.28]">Shipment Date<br />Validation</span>
+              </div>
+
+              <!-- Rule Domain 4: Insurance Coverage Checks -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Rule Domain [4/6]: Insurance Coverage Checks — Confirms ≥110% CIF/CIP insured value, matching currency, and effective date ≤ shipment date (UCP 600 Art. 28).">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" />
+                  <circle cx="15" cy="15" r="2.5" />
+                  <line x1="8" y1="11" x2="13" y2="11" />
+                  <line x1="8" y1="15" x2="10" y2="15" />
+                </svg>
+                <span class="text-[14.5px] font-medium text-[#F1F5F9] leading-[1.28]">Insurance Coverage<br />Checks</span>
+              </div>
+
+              <!-- Rule Domain 5: Required Document Checks -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Rule Domain [5/6]: Required Document Checks — Validates presence and issuer authenticity of every document mandated by LC Field 46A.">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" />
+                  <circle cx="15" cy="15" r="2.5" />
+                  <line x1="8" y1="11" x2="13" y2="11" />
+                  <line x1="8" y1="15" x2="10" y2="15" />
+                </svg>
+                <span class="text-[14.5px] font-medium text-[#F1F5F9] leading-[1.28]">Required Document<br />Checks</span>
+              </div>
+
+              <!-- Rule Domain 6: Missing Field Checks -->
+              <div class="inner-item-card h-[64px] px-[14px] flex items-center gap-[12px]"
+                   data-info="Rule Domain [6/6]: Missing Field Checks — Flags null or unextracted mandatory attributes explicitly as Missing Information rather than silent assumptions.">
+                <svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" />
+                  <circle cx="15" cy="15" r="2.5" />
+                  <line x1="8" y1="11" x2="13" y2="11" />
+                  <line x1="8" y1="15" x2="10" y2="15" />
+                </svg>
+                <span class="text-[14.5px] font-medium text-[#F1F5F9] leading-[1.28]">Missing Field Checks</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- =================================================================
+             COLUMN 4: 04 | REGISTER (Top) & 05 | CLASSIFY (Bottom) (Width: 312px)
+        ================================================================== -->
+        <div class="w-[312px] flex flex-col justify-between">
+
+          <!-- Top Section: 04 | REGISTER -->
+          <div class="seq-reveal flex flex-col" style="animation-delay: 2.0s;">
+            <div class="text-center mb-[14px] text-[15px] font-semibold tracking-[0.06em] uppercase">
+              <span class="text-[#8E9BAE]">04</span>
+              <span class="text-[#475569] mx-1.5">|</span>
+              <span class="text-[#CBD5E1]">REGISTER</span>
+            </div>
+
+            <div id="card-04" class="stage-box-slate h-[142px] px-[22px] flex items-center gap-[16px] cursor-pointer"
+                 data-info="Stage 04 [REGISTER] — Immutable registry of 22 deterministic Python verification rules mapped 1-to-1 with UCP 600 and ISBP 821 clauses.">
+              <!-- Clipboard-Gear Monoline Icon -->
+              <div class="w-[46px] h-[46px] rounded-lg bg-[#1A2333] border border-[#2D3D56] flex items-center justify-center shrink-0">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" />
+                  <circle cx="14.5" cy="14.5" r="2.5" />
+                  <line x1="8" y1="11" x2="13" y2="11" />
+                  <line x1="8" y1="15" x2="10" y2="15" />
+                </svg>
+              </div>
+              <p class="text-[16px] font-medium text-[#F3F6FA] leading-[1.35]">
+                22 Registered<br />Deterministic<br />Verification Rules
+              </p>
+            </div>
+          </div>
+
+          <!-- Bottom Section: 05 | CLASSIFY -->
+          <div class="seq-reveal flex flex-col" style="animation-delay: 2.5s;">
+            <!-- Header sits cleanly inside an opaque pill so the vertical connector line passes cleanly without colliding with text -->
+            <div class="relative z-30 flex justify-center mb-[14px]">
+              <div class="px-[14px] py-[2px] rounded bg-[#0F131A] text-[15px] font-semibold tracking-[0.06em] uppercase">
+                <span class="text-[#8E9BAE]">05</span>
+                <span class="text-[#475569] mx-1.5">|</span>
+                <span class="text-[#CBD5E1]">CLASSIFY</span>
+              </div>
+            </div>
+
+            <div id="card-05" class="stage-box-slate h-[338px] p-[20px] flex flex-col justify-between"
+                 data-info="Stage 05 [CLASSIFY] — Deterministic tri-state classification assigning Pass, Discrepancy, or Missing Information with zero LLM discretion.">
+              <p class="text-[15.5px] font-medium text-[#E2E8F0] leading-[1.35]">
+                Finding Classification:
+              </p>
+
+              <div class="flex flex-col gap-[14px] my-auto">
+                <!-- Status 1: Pass -->
+                <div class="status-row-pass h-[66px] px-[16px] flex items-center justify-between"
+                     data-info="Classification [PASS] — All deterministic predicate assertions satisfied within UCP 600 / ISBP 821 tolerances.">
+                  <div class="flex items-center gap-[12px]">
+                    <span class="w-[10px] h-[10px] rounded-full bg-[#22C55E] shadow-[0_0_8px_rgba(34,197,94,0.7)]"></span>
+                    <span class="text-[16px] font-medium text-[#F3F6FA]">Pass</span>
+                  </div>
+                  <!-- Green Circle-Check Icon -->
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <polyline points="8.5 12.2 10.8 14.5 15.5 9.8" />
+                  </svg>
+                </div>
+
+                <!-- Status 2: Discrepancy -->
+                <div class="status-row-discrepancy h-[66px] px-[16px] flex items-center justify-between"
+                     data-info="Classification [DISCREPANCY] — Deterministic rule violation detected (e.g., over-drawn invoice, late shipment, port mismatch, or under-insured goods).">
+                  <div class="flex items-center gap-[12px]">
+                    <span class="w-[10px] h-[10px] rounded-full bg-[#EF4444] shadow-[0_0_8px_rgba(239,68,68,0.7)]"></span>
+                    <span class="text-[16px] font-medium text-[#F3F6FA]">Discrepancy</span>
+                  </div>
+                  <!-- Red Warning-Triangle Icon -->
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                    <line x1="12" y1="9" x2="12" y2="13" />
+                    <circle cx="12" cy="17" r="0.8" fill="#EF4444" stroke="none" />
+                  </svg>
+                </div>
+
+                <!-- Status 3: Missing Information -->
+                <div class="status-row-missing h-[66px] px-[16px] flex items-center justify-between"
+                     data-info="Classification [MISSING INFORMATION] — Required document or mandatory field absent from submission; isolated from false-positive discrepancies.">
+                  <div class="flex items-center gap-[12px]">
+                    <span class="w-[10px] h-[10px] rounded-full bg-[#94A3B8]"></span>
+                    <span class="text-[15.5px] font-medium text-[#F3F6FA] leading-[1.22]">Missing<br />Information</span>
+                  </div>
+                  <!-- Neutral Slate Minus-Circle Icon -->
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <line x1="8.5" y1="12" x2="15.5" y2="12" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- =================================================================
+             COLUMN 5: 06 | OUTPUT (Width: 214px, Vertically Centered Card)
+        ================================================================== -->
+        <div class="seq-reveal w-[214px] flex flex-col" style="animation-delay: 3.0s;">
+          <div class="text-center mb-[14px] text-[15px] font-semibold tracking-[0.06em] uppercase">
+            <span class="text-[#8E9BAE]">06</span>
+            <span class="text-[#475569] mx-1.5">|</span>
+            <span class="text-[#CBD5E1]">OUTPUT</span>
+          </div>
+
+          <div class="flex-1 flex items-center justify-center">
+            <div id="card-06" class="stage-box-slate w-full h-[182px] px-[18px] flex flex-col items-center justify-center text-center cursor-pointer"
+                 data-info="Stage 06 [OUTPUT] — Verified Audit Findings emitted as immutable, deterministic compliance records with locked severity and rule citations.">
+              <!-- Verified Audit Document-Badge Icon -->
+              <div class="w-[46px] h-[46px] rounded-lg bg-[#1A2333] border border-[#2D3D56] flex items-center justify-center mb-[14px]">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="8" y1="13" x2="12" y2="13" />
+                  <polyline points="12.5 16.5 14 18 17.5 14.5" stroke="#22C55E" stroke-width="1.85" />
+                </svg>
+              </div>
+              <p class="text-[16px] font-medium text-[#F3F6FA] leading-[1.35]">
+                Verified Audit<br />Findings
+              </p>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- =====================================================================
+           3. BOTTOM ARCHITECTURAL NOTE & INTERACTIVE CONTROLS
+      ====================================================================== -->
+      <footer class="absolute bottom-[18px] left-[64px] right-[64px] h-[32px] flex items-center justify-between z-30">
+        <!-- Architectural Rule Badge & Interactive Inspector -->
+        <div class="flex items-center gap-[12px] min-w-0 max-w-[1180px]">
+          <span class="inline-flex items-center gap-[7px] px-[10px] py-[3px] rounded bg-[#131923] border border-[#283549] font-mono-code text-[11.5px] text-[#CBD5E1] shrink-0">
+            <span class="w-[6px] h-[6px] rounded-full bg-[#4F8FF7]"></span>
+            Deterministic Rule Engine &bull; Zero LLM Compliance Decisions
+          </span>
+          <span id="inspector-readout" class="text-[12.5px] text-[#8E9BAE] truncate">
+            Hover or click any stage, rule domain, or classification status to inspect execution details.
+          </span>
+        </div>
+
+        <!-- Replay & Live Flow Buttons -->
+        <div class="flex items-center gap-[8px] shrink-0">
+          <button id="btn-replay" type="button"
+                  class="px-[12px] py-[4px] rounded-[6px] bg-[#141A24] hover:bg-[#1E2738] border border-[#2A3548] text-[12px] font-medium text-[#CBD5E1] hover:text-white transition flex items-center gap-[6px] cursor-pointer">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+            <span>Replay</span>
+          </button>
+
+          <button id="btn-live-flow" type="button"
+                  class="px-[12px] py-[4px] rounded-[6px] bg-[#141A24] hover:bg-[#1E2738] border border-[#2A3548] text-[12px] font-medium text-[#CBD5E1] hover:text-white transition flex items-center gap-[6px] cursor-pointer">
+            <span id="live-flow-dot" class="w-[7px] h-[7px] rounded-full bg-[#4F8FF7] transition-colors"></span>
+            <span>Live Flow</span>
+          </button>
+        </div>
+      </footer>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const viewport = document.getElementById('stage-viewport');
+      const stage = document.getElementById('presentation-stage');
+      const pathsGroup = document.getElementById('connector-paths-group');
+      const pulsesGroup = document.getElementById('connector-pulses-group');
+      const inspectorReadout = document.getElementById('inspector-readout');
+      const btnReplay = document.getElementById('btn-replay');
+      const btnLiveFlow = document.getElementById('btn-live-flow');
+      const liveFlowDot = document.getElementById('live-flow-dot');
+
+      const DEFAULT_READOUT = 'Hover or click any stage, rule domain, or classification status to inspect execution details.';
+      let currentScale = 1;
+      let isLiveFlow = true;
+      let selectedElement = null;
+
+      // 1. Proportional 16:9 Scaling via ResizeObserver
+      function scaleStage() {
+        const vw = viewport.clientWidth;
+        const vh = viewport.clientHeight;
+        const margin = 24;
+        currentScale = Math.min((vw - margin) / 1600, (vh - margin) / 900);
+        stage.style.transform = `scale(${currentScale})`;
+      }
+
+      // 2. Convert Element Bounding Box into Unscaled 1600x900 Stage Coordinates
+      function getStageBox(el) {
+        const stageRect = stage.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        return {
+          left: (rect.left - stageRect.left) / currentScale,
+          right: (rect.right - stageRect.left) / currentScale,
+          top: (rect.top - stageRect.top) / currentScale,
+          bottom: (rect.bottom - stageRect.top) / currentScale,
+          width: rect.width / currentScale,
+          height: rect.height / currentScale,
+          cx: ((rect.left + rect.right) / 2 - stageRect.left) / currentScale,
+          cy: ((rect.top + rect.bottom) / 2 - stageRect.top) / currentScale
+        };
+      }
+
+      // 3. Dynamically Build Exact Orthogonal SVG Connectors & Traveling Signal Pulses
+      function renderConnectors() {
+        const c01 = getStageBox(document.getElementById('card-01'));
+        const c02 = getStageBox(document.getElementById('card-02'));
+        const c03 = getStageBox(document.getElementById('card-03'));
+        const c04 = getStageBox(document.getElementById('card-04'));
+        const c05 = getStageBox(document.getElementById('card-05'));
+        const c06 = getStageBox(document.getElementById('card-06'));
+
+        // Edge-to-edge orthogonal segments matching reference geometry
+        const seg1 = {
+          d: `M ${c01.right} ${c02.cy} H ${c02.left - 3}`,
+          arrow: `${c02.left - 9},${c02.cy - 4.5} ${c02.left - 2.5},${c02.cy} ${c02.left - 9},${c02.cy + 4.5}`,
+          delay: '0.85s',
+          arrowDelay: '1.15s',
+          dur: '1.8s',
+          begin: '0s'
+        };
+
+        const seg2 = {
+          d: `M ${c02.right} ${c02.cy} H ${c03.left - 3}`,
+          arrow: `${c03.left - 9},${c02.cy - 4.5} ${c03.left - 2.5},${c02.cy} ${c03.left - 9},${c02.cy + 4.5}`,
+          delay: '1.3s',
+          arrowDelay: '1.6s',
+          dur: '1.8s',
+          begin: '0.45s'
+        };
+
+        // L-shaped arrow rising from Stage 03 upper-right edge into Stage 04 left edge
+        const startY3 = c03.cy + 20;
+        const midX34 = (c03.right + c04.left) / 2;
+        const seg3 = {
+          d: `M ${c03.right} ${startY3} H ${midX34} V ${c04.cy} H ${c04.left - 3}`,
+          arrow: `${c04.left - 9},${c04.cy - 4.5} ${c04.left - 2.5},${c04.cy} ${c04.left - 9},${c04.cy + 4.5}`,
+          delay: '1.75s',
+          arrowDelay: '2.15s',
+          dur: '2.5s',
+          begin: '0.9s'
+        };
+
+        // Vertical downward arrow from Stage 04 bottom edge into Stage 05 top edge
+        const seg4 = {
+          d: `M ${c04.cx} ${c04.bottom} V ${c05.top - 3}`,
+          arrow: `${c04.cx - 4.5},${c05.top - 9} ${c04.cx},${c05.top - 2.5} ${c04.cx + 4.5},${c05.top - 9}`,
+          delay: '2.25s',
+          arrowDelay: '2.6s',
+          dur: '1.8s',
+          begin: '1.45s'
+        };
+
+        // L-shaped arrow exiting Stage 05 right edge, stepping up to Stage 06 vertical midpoint
+        const startY5 = c05.top + 88;
+        const midX56 = (c05.right + c06.left) / 2;
+        const seg5 = {
+          d: `M ${c05.right} ${startY5} H ${midX56} V ${c06.cy} H ${c06.left - 3}`,
+          arrow: `${c06.left - 9},${c06.cy - 4.5} ${c06.left - 2.5},${c06.cy} ${c06.left - 9},${c06.cy + 4.5}`,
+          delay: '2.75s',
+          arrowDelay: '3.15s',
+          dur: '2.4s',
+          begin: '1.9s'
+        };
+
+        const segments = [seg1, seg2, seg3, seg4, seg5];
+
+        pathsGroup.innerHTML = '';
+        pulsesGroup.innerHTML = '';
+
+        segments.forEach((seg) => {
+          const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          pathEl.setAttribute('d', seg.d);
+          pathEl.setAttribute('class', 'connector-path');
+          pathEl.style.animationDelay = seg.delay;
+          pathsGroup.appendChild(pathEl);
+
+          const totalLen = pathEl.getTotalLength();
+          pathEl.style.strokeDasharray = `${totalLen}`;
+          pathEl.style.strokeDashoffset = `${totalLen}`;
+
+          const arrowEl = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+          arrowEl.setAttribute('points', seg.arrow);
+          arrowEl.setAttribute('class', 'connector-arrow');
+          arrowEl.style.animationDelay = seg.arrowDelay;
+          pathsGroup.appendChild(arrowEl);
+
+          // Traveling Signal Pulse
+          const pulseDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          pulseDot.setAttribute('r', '3.5');
+          pulseDot.setAttribute('fill', '#60A5FA');
+          pulseDot.setAttribute('filter', 'url(#pulseGlow)');
+          pulseDot.setAttribute('class', 'flow-pulse');
+
+          const animMotion = document.createElementNS('http://www.w3.org/2000/svg', 'animateMotion');
+          animMotion.setAttribute('dur', seg.dur);
+          animMotion.setAttribute('begin', seg.begin);
+          animMotion.setAttribute('repeatCount', 'indefinite');
+          animMotion.setAttribute('path', seg.d);
+
+          pulseDot.appendChild(animMotion);
+          pulsesGroup.appendChild(pulseDot);
+        });
+      }
+
+      // Initialize ResizeObserver
+      const observer = new ResizeObserver(() => {
+        scaleStage();
+        renderConnectors();
+      });
+      observer.observe(viewport);
+      scaleStage();
+      renderConnectors();
+
+      // Replay Entrance Choreography
+      btnReplay.addEventListener('click', () => {
+        stage.classList.remove('is-playing');
+        void stage.offsetWidth;
+        renderConnectors();
+        stage.classList.add('is-playing');
+      });
+
+      // Toggle Ambient Live Flow
+      btnLiveFlow.addEventListener('click', () => {
+        isLiveFlow = !isLiveFlow;
+        if (isLiveFlow) {
+          stage.classList.add('live-flow-on');
+          liveFlowDot.classList.remove('bg-slate-600');
+          liveFlowDot.classList.add('bg-[#4F8FF7]');
+        } else {
+          stage.classList.remove('live-flow-on');
+          liveFlowDot.classList.remove('bg-[#4F8FF7]');
+          liveFlowDot.classList.add('bg-slate-600');
+        }
+      });
+
+      // Interactive Click-to-Inspect & Hover Readout
+      const inspectables = Array.from(document.querySelectorAll('[data-info]'));
+      inspectables.forEach((item) => {
+        item.addEventListener('mouseenter', () => {
+          if (!selectedElement) {
+            inspectorReadout.textContent = item.getAttribute('data-info');
+            inspectorReadout.classList.remove('text-[#8E9BAE]');
+            inspectorReadout.classList.add('text-[#E2E8F0]');
+          }
+        });
+
+        item.addEventListener('mouseleave', () => {
+          if (!selectedElement) {
+            inspectorReadout.textContent = DEFAULT_READOUT;
+            inspectorReadout.classList.remove('text-[#E2E8F0]');
+            inspectorReadout.classList.add('text-[#8E9BAE]');
+          }
+        });
+
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (selectedElement === item) {
+            item.classList.remove('is-selected');
+            selectedElement = null;
+            inspectorReadout.textContent = DEFAULT_READOUT;
+            inspectorReadout.classList.remove('text-[#E2E8F0]');
+            inspectorReadout.classList.add('text-[#8E9BAE]');
+          } else {
+            if (selectedElement) selectedElement.classList.remove('is-selected');
+            selectedElement = item;
+            item.classList.add('is-selected');
+            inspectorReadout.textContent = item.getAttribute('data-info');
+            inspectorReadout.classList.remove('text-[#8E9BAE]');
+            inspectorReadout.classList.add('text-[#E2E8F0]');
+          }
+        });
+      });
+
+      stage.addEventListener('click', () => {
+        if (selectedElement) {
+          selectedElement.classList.remove('is-selected');
+          selectedElement = null;
+          inspectorReadout.textContent = DEFAULT_READOUT;
+          inspectorReadout.classList.remove('text-[#E2E8F0]');
+          inspectorReadout.classList.add('text-[#8E9BAE]');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

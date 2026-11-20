@@ -36,7 +36,19 @@ Automated generation of versioned, bank-ready audit certificates (PDF) and struc
 
 ![TradeLoom Reports & Audit Analytics](docs/assets/reports_analytics.jpg)
 
-### 3. Evidence-Grounded AI Investigation — RAG Architecture
+### 3. Interactive Architecture & Engineering Simulators Suite (Live 60fps)
+TradeLoom features four standalone interactive visual simulators designed to demonstrate every core layer of the trade finance document examination lifecycle:
+
+| Simulator | Focus Domain | Interactive Capabilities | Live Access |
+|---|---|---|---|
+| **01. Problem Friction** | Trade Discrepancy Lifecycle & Costs | 6-step friction pipeline showing manual cross-checking breakdown, bank discrepancies, and cashflow freeze. | [**Launch Problem Simulator ↗**](https://trade-loom-k3h3.vercel.app/hidden-cost.html) |
+| **02. Dual-Brain System** | Architecture & Separation of Concerns | Two-column live interactive comparison: Deterministic Compliance vs. AI Investigation Engine with central handoff bridge. | [**Launch Architecture Simulator ↗**](https://trade-loom-k3h3.vercel.app/dual-brain.html) |
+| **03. Rule Verification** | 5-Stage Deterministic Verification Engine | Interactive breakdown of normalized inputs, rule evaluation (Party, Financial, Shipping, Date, Goods), and classified findings. | [**Launch Rules Engine Simulator ↗**](https://trade-loom-k3h3.vercel.app/deterministic-verification.html) |
+| **04. RAG Diagnostics** | Evidence-Grounded AI Investigation | 5-column live pipeline: Pydantic AI agent tools, UCP 600/ISBP 821 hybrid RAG, LLM synthesis, and deterministic grounding. | [**Launch RAG Simulator ↗**](https://trade-loom-k3h3.vercel.app/rag-architecture.html) |
+
+---
+
+### 4. Evidence-Grounded AI Investigation — RAG Architecture
 High-throughput, type-safe diagnostic pipeline orchestrating Pydantic AI agent tools, hybrid lexical + dense vector regulatory retrieval, and programmatic citation grounding.
 
 [![TradeLoom RAG Architecture](docs/assets/rag_architecture.svg)](https://trade-loom-k3h3.vercel.app/rag-architecture.html)
@@ -87,6 +99,9 @@ Discrepancies such as minor goods description mismatches, overdrawn invoices, la
 * **Loss of Title & Cargo Detention:** Demurrage fees at destination ports.
 * **Credit Default Risks:** Buyers use minor document flaws to renegotiate prices in volatile commodity markets.
 
+> 📊 **[Launch Interactive Discrepancy Cost & Lifecycle Simulator ↗](https://trade-loom-k3h3.vercel.app/hidden-cost.html)**  
+> *(Experience the 6-stage trade friction model comparing international export flows against costly bank discrepancy rejections.)*
+
 **TradeLoom solves this:** Exporters and compliance teams upload their document presentation (LC, Commercial Invoice, Packing List, Bill of Lading, etc.), and within **under 2 minutes**, TradeLoom runs **22 deterministic compliance checks** and pinpoints bank refusal points before documents ever reach the counter.
 
 ---
@@ -94,6 +109,9 @@ Discrepancies such as minor goods description mismatches, overdrawn invoices, la
 ## 🏛️ System Architecture: The "Zero Drift" Hybrid Design
 
 TradeLoom is architected under a strict principle: **AI suggests and explains; deterministic code validates.**
+
+> 🧠 **[Launch Interactive Dual-Brain Architecture Simulator ↗](https://trade-loom-k3h3.vercel.app/dual-brain.html)**  
+> *(Live 60fps walkthrough showing the Deterministic Compliance Engine on the left, the AI Investigation Engine on the right, and the central handoff bridge.)*
 
 ```
                                   [ Trade Documents ]
@@ -149,6 +167,9 @@ TradeLoom is architected under a strict principle: **AI suggests and explains; d
 ## 🛡️ Deterministic Verification Engine (22 Rules)
 
 TradeLoom implements 22 hardcoded, mathematically exact validation rules. LLMs are **never** permitted to decide whether an invoice is overdrawn or a shipment is late.
+
+> 🛡️ **[Launch Interactive Compliance Verification Pipeline Simulator ↗](https://trade-loom-k3h3.vercel.app/deterministic-verification.html)**  
+> *(Step through the 5-column deterministic pipeline: normalized inputs, cross-document comparison, rule evaluation across 6 domains, and immutable verified findings.)*
 
 | Rule Code | Category | UCP 600 / ISBP 821 Citation | Description & Logic |
 |---|---|---|---|

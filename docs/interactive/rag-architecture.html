@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evidence-Grounded AI Investigation — RAG Architecture | TradeLoom</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-viewport: #0B0E14;
+      --bg-stage: #0F131B;
+      --border-stage: #1E2636;
+      --surface-card: #121722;
+      --surface-elevated: #171E2E;
+      --violet-main: #9D7BFF;
+      --violet-light: #C4B5FD;
+      --violet-bg: rgba(157, 123, 255, 0.085);
+      --violet-border: rgba(157, 123, 255, 0.52);
+      --cyan-main: #38BDF8;
+      --cyan-light: #7DD3FC;
+      --cyan-bg: rgba(56, 189, 248, 0.08);
+      --cyan-border: rgba(56, 189, 248, 0.52);
+      --teal-main: #2DD4BF;
+      --text-white: #F3F6FC;
+      --text-secondary: #CBD5E1;
+      --text-muted: #8E9BB0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg-viewport);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-display {
+      font-family: 'Space Grotesk', 'Inter', sans-serif;
+    }
+
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Responsive Viewport & Fixed 1600x900 (16:9) Stage */
+    #stage-viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #presentation-stage {
+      width: 1600px;
+      height: 900px;
+      background:
+        radial-gradient(ellipse 55% 48% at 32% 34%, rgba(157, 123, 255, 0.07) 0%, transparent 72%),
+        radial-gradient(ellipse 55% 48% at 32% 74%, rgba(56, 189, 248, 0.065) 0%, transparent 72%),
+        radial-gradient(ellipse 40% 45% at 88% 48%, rgba(45, 212, 191, 0.05) 0%, transparent 72%),
+        var(--bg-stage);
+      border: 1.5px solid var(--border-stage);
+      border-radius: 18px;
+      box-shadow:
+        0 38px 100px rgba(0, 0, 0, 0.9),
+        0 0 0 1px rgba(255, 255, 255, 0.025) inset;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      transform-origin: center center;
+      user-select: none;
+    }
+
+    /* Subtle Engineering Dot Matrix */
+    .stage-grid {
+      background-image: radial-gradient(rgba(148, 163, 184, 0.09) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    /* Interactive Stage Cards & Transitions */
+    .interactive-node {
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease, opacity 0.25s ease;
+      cursor: pointer;
+    }
+
+    .interactive-node:hover {
+      transform: translateY(-1px);
+    }
+
+    /* Card Themes */
+    .card-input {
+      background: linear-gradient(180deg, #151B28 0%, #111622 100%);
+      border: 1.5px solid #2E3B52;
+      border-radius: 11px;
+      box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.7);
+    }
+    .card-input:hover,
+    .card-input.is-active {
+      border-color: #94A3B8;
+      box-shadow: 0 0 22px rgba(148, 163, 184, 0.2);
+    }
+
+    .zone-violet {
+      background: linear-gradient(180deg, rgba(24, 21, 41, 0.9) 0%, rgba(16, 18, 30, 0.95) 100%);
+      border: 1.5px solid var(--violet-border);
+      border-radius: 12px;
+      box-shadow: 0 16px 38px -14px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(157, 123, 255, 0.16);
+    }
+    .zone-violet:hover,
+    .zone-violet.is-active {
+      border-color: var(--violet-main);
+      box-shadow: 0 0 26px rgba(157, 123, 255, 0.22);
+    }
+
+    .pill-violet {
+      background-color: #181B2C;
+      border: 1px solid rgba(157, 123, 255, 0.32);
+      border-radius: 8px;
+    }
+    .pill-violet:hover,
+    .pill-violet.is-active {
+      background-color: #21233B;
+      border-color: var(--violet-main);
+      box-shadow: 0 0 16px rgba(157, 123, 255, 0.24);
+    }
+
+    .zone-cyan {
+      background: linear-gradient(180deg, rgba(15, 28, 41, 0.9) 0%, rgba(13, 20, 31, 0.95) 100%);
+      border: 1.5px solid var(--cyan-border);
+      border-radius: 12px;
+      box-shadow: 0 16px 38px -14px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(56, 189, 248, 0.16);
+    }
+    .zone-cyan:hover,
+    .zone-cyan.is-active {
+      border-color: var(--cyan-main);
+      box-shadow: 0 0 26px rgba(56, 189, 248, 0.22);
+    }
+
+    .subcard-cyan {
+      background-color: #122130;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 8px;
+    }
+    .subcard-cyan:hover,
+    .subcard-cyan.is-active {
+      background-color: #162B40;
+      border-color: var(--cyan-main);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.22);
+    }
+
+    .governance-notice-violet {
+      background-color: rgba(157, 123, 255, 0.11);
+      border: 1px solid rgba(157, 123, 255, 0.36);
+      border-radius: 8px;
+    }
+
+    .callout-cyan {
+      background: linear-gradient(180deg, rgba(15, 31, 44, 0.92) 0%, rgba(13, 22, 33, 0.96) 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.48);
+      border-radius: 11px;
+      box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.65);
+    }
+    .callout-cyan:hover,
+    .callout-cyan.is-active {
+      border-color: var(--cyan-main);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.2);
+    }
+
+    .zone-structured {
+      background: linear-gradient(180deg, #151C2B 0%, #111622 100%);
+      border: 1.5px solid #354766;
+      border-radius: 12px;
+      box-shadow: 0 16px 38px -14px rgba(0, 0, 0, 0.75);
+    }
+    .zone-structured:hover,
+    .zone-structured.is-active {
+      border-color: #7C93C3;
+      box-shadow: 0 0 24px rgba(124, 147, 195, 0.2);
+    }
+
+    .field-box {
+      background-color: #192234;
+      border: 1px solid #31415E;
+      border-radius: 8px;
+    }
+    .field-box:hover,
+    .field-box.is-active {
+      background-color: #202B42;
+      border-color: #818CF8;
+      box-shadow: 0 0 14px rgba(129, 140, 248, 0.22);
+    }
+
+    .card-final {
+      background: linear-gradient(180deg, rgba(16, 36, 46, 0.96) 0%, rgba(14, 24, 36, 0.98) 100%);
+      border: 1.5px solid rgba(45, 212, 191, 0.65);
+      border-radius: 12px;
+      box-shadow: 0 0 30px rgba(45, 212, 191, 0.16), inset 0 1px 0 rgba(56, 189, 248, 0.24);
+    }
+    .card-final:hover,
+    .card-final.is-active {
+      border-color: #5EEAD4;
+      box-shadow: 0 0 36px rgba(45, 212, 191, 0.3);
+    }
+
+    /* Sequential Executive Entrance Animation (~4.5s Total) */
+    .seq-step {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .is-playing .seq-step {
+      animation: smoothEntrance 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes smoothEntrance {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* SVG Connector Path Drawing & Highlighting */
+    .conn-path {
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: opacity 0.25s ease, stroke-width 0.25s ease, filter 0.25s ease;
+    }
+
+    .is-playing .conn-path {
+      animation: drawConnector 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes drawConnector {
+      to {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    .conn-arrow {
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .is-playing .conn-arrow {
+      animation: fadeInArrow 0.55s ease forwards;
+    }
+
+    @keyframes fadeInArrow {
+      to {
+        opacity: 1;
+      }
+    }
+
+    .conn-dimmed {
+      opacity: 0.18 !important;
+    }
+
+    .conn-highlighted {
+      stroke-width: 2.5 !important;
+      opacity: 1 !important;
+      filter: drop-shadow(0 0 6px currentColor);
+    }
+
+    /* Traveling Light Pulses */
+    .flow-pulse {
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    .live-flow-enabled .flow-pulse {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="stage-viewport">
+    <main id="presentation-stage" class="stage-grid is-playing live-flow-enabled" role="region" aria-label="Evidence-Grounded AI Investigation — RAG Architecture">
+
+      <!-- Subtle Circuit-Board Background Lines & Corner Micro-Ticks -->
+      <svg style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.22;" viewBox="0 0 1600 900" fill="none">
+        <!-- Top-Left & Top-Center Circuit Traces -->
+        <path d="M0 32 H160 L186 58 H360" stroke="#263349" stroke-width="1.2" />
+        <circle cx="364" cy="58" r="2.8" stroke="#394B6B" stroke-width="1.2" />
+        <path d="M24 0 V20 L42 38 H130" stroke="#1E293B" stroke-width="1" />
+
+        <!-- Top-Right Circuit Traces -->
+        <path d="M1600 32 H1440 L1414 58 H1240" stroke="#263349" stroke-width="1.2" />
+        <circle cx="1236" cy="58" r="2.8" stroke="#394B6B" stroke-width="1.2" />
+        <path d="M1576 0 V20 L1558 38 H1470" stroke="#1E293B" stroke-width="1" />
+
+        <!-- Side Vertical Bus Ticks -->
+        <path d="M20 150 V340 L34 354 V580" stroke="#1E293B" stroke-width="1" />
+        <circle cx="34" cy="584" r="2.5" stroke="#394B6B" stroke-width="1" />
+        <path d="M1580 150 V340 L1566 354 V580" stroke="#1E293B" stroke-width="1" />
+        <circle cx="1566" cy="584" r="2.5" stroke="#394B6B" stroke-width="1" />
+
+        <!-- Bottom Circuit Traces -->
+        <path d="M0 846 H220 L246 820 H440" stroke="#1E293B" stroke-width="1.1" />
+        <path d="M1600 846 H1380 L1354 820 H1160" stroke="#1E293B" stroke-width="1.1" />
+      </svg>
+
+      <!-- SVG Connector Layer (Rendered Dynamically from Exact Node Bounding Boxes) -->
+      <svg id="connector-svg" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20;" viewBox="0 0 1600 900" fill="none">
+        <defs>
+          <linearGradient id="gradVioletToCyan" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#9D7BFF" />
+            <stop offset="100%" stop-color="#38BDF8" />
+          </linearGradient>
+          <linearGradient id="gradCyanToViolet" x1="0%" y1="100%" x2="0%" y2="0%">
+            <stop offset="0%" stop-color="#38BDF8" />
+            <stop offset="100%" stop-color="#9D7BFF" />
+          </linearGradient>
+          <filter id="pulseHalo" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="2.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <g id="connector-paths"></g>
+        <g id="connector-pulses"></g>
+      </svg>
+
+      <!-- =====================================================================
+           HEADER (Positioned Top-Left/Center-Left so Top-Right 340px Remains Clear)
+      ====================================================================== -->
+      <header class="seq-step" style="animation-delay: 0.1s; position: absolute; left: 55px; top: 38px; max-width: 1200px; z-index: 15;">
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+          <span class="font-mono" style="font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #38BDF8; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); padding: 2px 9px; border-radius: 5px;">
+            TradeLoom AI Architecture
+          </span>
+          <span class="font-mono" style="font-size: 11px; color: #8E9BB0;">
+            Read-Only Investigation &amp; Grounded Citation Pipeline
+          </span>
+        </div>
+        <h1 class="font-display" style="font-size: 36px; font-weight: 700; letter-spacing: -0.015em; color: #F3F6FC; line-height: 1.15;">
+          Evidence-Grounded AI Investigation — RAG Architecture
+        </h1>
+      </header>
+
+      <!-- =====================================================================
+           COLUMN 1: INPUT (x=55, w=200)
+      ====================================================================== -->
+      <div class="seq-step" style="animation-delay: 0.35s; position: absolute; left: 55px; top: 140px; width: 200px; height: 690px; display: flex; flex-direction: column; justify-content: center; z-index: 10;">
+        <div id="node-input" class="interactive-node card-input"
+             data-paths="p-in-agent"
+             data-spec="INPUT: A Verified Discrepancy Finding — Emitted by TradeLoom's Deterministic Compliance Engine. Compliance status and severity are immutable before AI investigation begins."
+             style="padding: 26px 18px; text-align: center;">
+          <!-- Monoline Warning Triangle Icon -->
+          <div style="width: 44px; height: 44px; margin: 0 auto 14px auto; border-radius: 10px; background: rgba(148, 163, 184, 0.1); border: 1px solid rgba(148, 163, 184, 0.28); display: flex; align-items: center; justify-content: center;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13.5" />
+              <circle cx="12" cy="17" r="0.85" fill="#CBD5E1" stroke="none" />
+            </svg>
+          </div>
+          <div class="font-mono" style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: #94A3B8; margin-bottom: 6px;">
+            INPUT:
+          </div>
+          <div style="font-size: 15.5px; font-weight: 600; color: #F3F6FC; line-height: 1.38;">
+            A Verified Discrepancy Finding
+          </div>
+        </div>
+      </div>
+
+      <!-- =====================================================================
+           COLUMN 2: AI AGENT + KNOWLEDGE BASE STACK (x=305, w=365)
+      ====================================================================== -->
+      <div style="position: absolute; left: 305px; top: 138px; width: 365px; height: 695px; display: flex; flex-direction: column; justify-content: space-between; z-index: 10;">
+
+        <!-- TOP ZONE: AI AGENT (Violet #9D7BFF) -->
+        <div class="seq-step" style="animation-delay: 0.8s;">
+          <!-- Section Header -->
+          <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9D7BFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.54Z" />
+              <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.54Z" />
+            </svg>
+            <span style="font-size: 15px; font-weight: 700; letter-spacing: 0.06em; color: #9D7BFF;">AI AGENT</span>
+          </div>
+
+          <!-- Violet Container -->
+          <div id="node-ai-agent" class="interactive-node zone-violet"
+               data-paths="p-in-agent p-rag-down p-rag-up p-agent-llm"
+               data-spec="AI AGENT: Investigation Agent (Pydantic AI) — Type-safe agent runtime orchestrating 4 deterministic tools to gather context, document evidence, and regulatory rules."
+               style="padding: 16px 18px 18px 18px;">
+            <div style="text-align: center; font-size: 16.5px; font-weight: 600; color: #F3F6FC; margin-bottom: 13px;">
+              Investigation Agent (Pydantic AI)
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 9px;">
+              <!-- Tool 1 -->
+              <div class="interactive-node pill-violet"
+                   data-paths="p-in-agent p-agent-llm"
+                   data-spec="Tool 1: Finding Context — Retrieves the deterministic rule ID, discrepancy code, expected vs. observed values, and severity metadata."
+                   style="padding: 10px 14px; text-align: center; font-size: 14.5px; font-weight: 500; color: #F3F6FC;">
+                1. Finding Context
+              </div>
+
+              <!-- Tool 2 -->
+              <div class="interactive-node pill-violet"
+                   data-paths="p-in-agent p-agent-llm"
+                   data-spec="Tool 2: Cross-Document Evidence — Extracts normalized fields and raw text spans across LC, Commercial Invoice, Packing List, B/L, and Insurance Certificate."
+                   style="padding: 10px 14px; text-align: center; font-size: 14.5px; font-weight: 500; color: #F3F6FC;">
+                2. Cross-Document Evidence
+              </div>
+
+              <!-- Tool 3 -->
+              <div class="interactive-node pill-violet"
+                   data-paths="p-rag-down p-rag-up p-agent-llm"
+                   data-spec="Tool 3: Relevant Regulatory Rules — Queries the RAG Retrieval Layer for authoritative UCP 600 articles and ISBP 821 examination paragraphs."
+                   style="padding: 10px 14px; text-align: center; font-size: 14.5px; font-weight: 500; color: #F3F6FC;">
+                3. Relevant Regulatory Rules
+              </div>
+
+              <!-- Tool 4 -->
+              <div class="interactive-node pill-violet"
+                   data-paths="p-in-agent p-agent-llm"
+                   data-spec="Tool 4: Presentation Document Information — Retrieves document submission timestamps, issuance dates, presentation deadlines, and party details."
+                   style="padding: 10px 14px; text-align: center; font-size: 14.5px; font-weight: 500; color: #F3F6FC;">
+                4. Presentation Document Information
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bidirectional Connector Gap (56px height rendered dynamically in SVG) -->
+        <div style="height: 54px;"></div>
+
+        <!-- BOTTOM ZONE: KNOWLEDGE BASE (Cyan #38BDF8) -->
+        <div class="seq-step" style="animation-delay: 1.45s;">
+          <div id="node-knowledge-base" class="interactive-node zone-cyan"
+               data-paths="p-rag-down p-rag-up p-kb-llm"
+               data-spec="KNOWLEDGE BASE: RAG Retrieval Layer — Combines UCP 600 and ISBP 821 regulatory corpora with Hybrid Lexical (BM25) and Dense Vector retrieval."
+               style="padding: 16px 18px 18px 18px;">
+            <!-- Header with Database Icon -->
+            <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 3px;">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <ellipse cx="12" cy="5" rx="8" ry="3" />
+                <path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+                <path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
+              </svg>
+              <span style="font-size: 15px; font-weight: 700; letter-spacing: 0.06em; color: #38BDF8;">KNOWLEDGE BASE</span>
+            </div>
+
+            <div style="text-align: center; font-size: 15px; font-weight: 600; color: #E2E8F0; margin-bottom: 12px;">
+              RAG Retrieval Layer
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <!-- Inner Card 1: Knowledge Sources -->
+              <div class="interactive-node subcard-cyan"
+                   data-paths="p-rag-down p-rag-up p-kb-llm"
+                   data-spec="Knowledge Sources: UCP 600 Regulatory Corpus & ISBP 821 Regulatory Corpus — Indexed ICC documentary credit rules and standard banking practices."
+                   style="padding: 12px 14px; text-align: center;">
+                <div style="font-size: 13.5px; font-weight: 700; color: #F3F6FC; margin-bottom: 4px;">
+                  Knowledge Sources:
+                </div>
+                <div style="font-size: 13.5px; color: #CBD5E1; line-height: 1.42;">
+                  UCP 600 Regulatory Corpus<br />
+                  ISBP 821 Regulatory Corpus
+                </div>
+              </div>
+
+              <!-- Inner Card 2: Retrieval -->
+              <div class="interactive-node subcard-cyan"
+                   data-paths="p-rag-down p-rag-up p-kb-llm"
+                   data-spec="Retrieval: Hybrid Lexical and Dense Retrieval — Fuses exact keyword matching (BM25) with semantic vector similarity via Reciprocal Rank Fusion."
+                   style="padding: 12px 14px; text-align: center;">
+                <div style="font-size: 13.5px; color: #CBD5E1; line-height: 1.42;">
+                  <strong style="color: #F3F6FC; font-weight: 700;">Retrieval:</strong> Hybrid Lexical and Dense Retrieval
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- =====================================================================
+           PASSAGE TRANSFER LABEL BETWEEN COL 2 & COL 3
+      ====================================================================== -->
+      <div class="seq-step" style="animation-delay: 2.05s; position: absolute; left: 676px; top: 382px; width: 146px; text-align: center; z-index: 25; pointer-events: none;">
+        <div style="background: rgba(15, 19, 27, 0.92); border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 7px; padding: 6px 8px; font-size: 11.5px; font-weight: 500; color: #E2E8F0; line-height: 1.32; box-shadow: 0 6px 18px rgba(0,0,0,0.6);">
+          Retrieved Regulatory Passages + Document Evidence
+        </div>
+      </div>
+
+      <!-- =====================================================================
+           COLUMN 3: LLM INVESTIGATION + RAG GOVERNANCE CALLOUT (x=835, w=230)
+           (Shifted cleanly right of the bridge label so zero overlap occurs)
+      ====================================================================== -->
+      <div style="position: absolute; left: 835px; top: 158px; width: 230px; height: 675px; display: flex; flex-direction: column; justify-content: space-between; z-index: 10;">
+
+        <!-- Top/Middle Card: LLM INVESTIGATION -->
+        <div class="seq-step" style="animation-delay: 2.35s; margin-top: 46px;">
+          <div style="text-align: center; font-size: 14.5px; font-weight: 700; letter-spacing: 0.05em; color: #CBD5E1; line-height: 1.28; margin-bottom: 12px;">
+            LLM<br />INVESTIGATION
+          </div>
+
+          <div id="node-llm" class="interactive-node zone-violet"
+               data-paths="p-agent-llm p-kb-llm p-llm-struct"
+               data-spec="LLM INVESTIGATION: Synthesizes retrieved UCP 600 / ISBP 821 passages and document evidence into a structured schema. Strictly prohibited from altering official compliance status."
+               style="padding: 18px 15px 16px 15px; text-align: center;">
+            <!-- Monoline AI Brain Icon -->
+            <div style="width: 40px; height: 40px; margin: 0 auto 10px auto; border-radius: 9px; background: rgba(157, 123, 255, 0.16); border: 1px solid rgba(157, 123, 255, 0.42); display: flex; align-items: center; justify-content: center;">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.54Z" />
+                <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.54Z" />
+              </svg>
+            </div>
+
+            <div style="font-size: 16px; font-weight: 600; color: #F3F6FC; line-height: 1.3; margin-bottom: 14px;">
+              LLM<br />Investigation
+            </div>
+
+            <!-- Embedded Violet Governance Notice Box -->
+            <div class="governance-notice-violet" style="padding: 10px 10px; display: flex; align-items: flex-start; gap: 8px; text-align: left;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <circle cx="12" cy="8" r="0.8" fill="#C4B5FD" stroke="none" />
+              </svg>
+              <span style="font-size: 12.5px; color: #E2E8F0; line-height: 1.38;">
+                The LLM does not determine the official compliance status.
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Governance Box (Cyan #38BDF8, Aligned Horizontally with Knowledge Base) -->
+        <div class="seq-step" style="animation-delay: 2.65s;">
+          <div id="gov-rag" class="interactive-node callout-cyan"
+               data-paths="p-rag-down p-rag-up p-kb-llm"
+               data-spec="ARCHITECTURE RULE (RAG): RAG retrieves relevant regulatory passages; it does not itself make legal decisions."
+               style="padding: 14px 14px; display: flex; align-items: flex-start; gap: 9px;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <circle cx="12" cy="8" r="0.8" fill="#38BDF8" stroke="none" />
+            </svg>
+            <p style="font-size: 12.5px; color: #E2E8F0; line-height: 1.42;">
+              RAG retrieves relevant regulatory passages; it does not itself make legal decisions.
+            </p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- =====================================================================
+           COLUMN 4: STRUCTURED EXPLANATION (x=1105, w=215)
+      ====================================================================== -->
+      <div class="seq-step" style="animation-delay: 3.0s; position: absolute; left: 1105px; top: 158px; width: 215px; z-index: 10;">
+        <div style="text-align: center; font-size: 14.5px; font-weight: 700; letter-spacing: 0.05em; color: #CBD5E1; line-height: 1.28; margin-bottom: 12px;">
+          STRUCTURED<br />EXPLANATION
+        </div>
+
+        <div id="node-structured" class="interactive-node zone-structured"
+             data-paths="p-llm-struct p-struct-val"
+             data-spec="STRUCTURED EXPLANATION: Type-enforced Pydantic schema capturing Root Cause, Supporting Document Evidence, Relevant Regulatory Citation, and Recommended Human Action."
+             style="padding: 16px 14px 18px 14px;">
+          <div style="font-size: 14.5px; font-weight: 600; color: #F3F6FC; margin-bottom: 12px; padding-left: 2px;">
+            Structured Explanation:
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="interactive-node field-box"
+                 data-paths="p-llm-struct p-struct-val"
+                 data-spec="Field 1: Root Cause — Factual explanation of the discrepancy detected between trade finance documents."
+                 style="padding: 12px 10px; text-align: center; font-size: 13.5px; font-weight: 500; color: #F3F6FC;">
+              Root Cause
+            </div>
+
+            <div class="interactive-node field-box"
+                 data-paths="p-llm-struct p-struct-val"
+                 data-spec="Field 2: Supporting Document Evidence — Exact field values, document identifiers, and page spans backing the finding."
+                 style="padding: 12px 10px; text-align: center; font-size: 13.5px; font-weight: 500; color: #F3F6FC; line-height: 1.32;">
+              Supporting Document Evidence
+            </div>
+
+            <div class="interactive-node field-box"
+                 data-paths="p-llm-struct p-struct-val"
+                 data-spec="Field 3: Relevant Regulatory Citation — Specific UCP 600 article or ISBP 821 paragraph retrieved from the corpus."
+                 style="padding: 12px 10px; text-align: center; font-size: 13.5px; font-weight: 500; color: #F3F6FC; line-height: 1.32;">
+              Relevant Regulatory Citation
+            </div>
+
+            <div class="interactive-node field-box"
+                 data-paths="p-llm-struct p-struct-val"
+                 data-spec="Field 4: Recommended Human Action — Concrete remediation guidance for trade finance operators."
+                 style="padding: 12px 10px; text-align: center; font-size: 13.5px; font-weight: 500; color: #F3F6FC; line-height: 1.32;">
+              Recommended Human Action
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =====================================================================
+           COLUMN 5: VALIDATION & OUTPUT + VALIDATOR GOVERNANCE CALLOUT (x=1355, w=200)
+      ====================================================================== -->
+      <div style="position: absolute; left: 1355px; top: 158px; width: 200px; height: 675px; display: flex; flex-direction: column; justify-content: space-between; z-index: 10;">
+
+        <!-- Top/Middle: VALIDATION & OUTPUT Pipeline -->
+        <div class="seq-step" style="animation-delay: 3.55s;">
+          <div style="text-align: center; font-size: 14.5px; font-weight: 700; letter-spacing: 0.05em; color: #CBD5E1; line-height: 1.28; margin-bottom: 12px;">
+            VALIDATION<br />&amp; OUTPUT
+          </div>
+
+          <!-- Inline Node: Deterministic Grounding Validator -->
+          <div id="node-validator" class="interactive-node subcard-cyan"
+               data-paths="p-struct-val p-val-final p-val-gov"
+               data-spec="Deterministic Grounding Validator — Programmatically verifies document spans and UCP 600 / ISBP 821 citations; flags unverified claims as uncertain."
+               style="padding: 12px 12px; text-align: center; border-color: rgba(45, 212, 191, 0.52); background: #122330;">
+            <div style="font-size: 13.5px; font-weight: 600; color: #7DD3FC; line-height: 1.32;">
+              Deterministic Grounding Validator
+            </div>
+          </div>
+
+          <!-- Vertical Arrow Spacer (38px rendered in SVG) -->
+          <div style="height: 38px;"></div>
+
+          <!-- Final Card: Final Evidence-Grounded AI Investigation -->
+          <div id="node-final" class="interactive-node card-final"
+               data-paths="p-val-final"
+               data-spec="FINAL OUTPUT: Final Evidence-Grounded AI Investigation — Verified, audit-ready explanation package with locked compliance status, validated citations, and explicit uncertainty markers."
+               style="padding: 18px 14px; text-align: center;">
+            <!-- Monoline Document + Magnifying Glass Icon -->
+            <div style="width: 42px; height: 42px; margin: 0 auto 10px auto; border-radius: 9px; background: rgba(45, 212, 191, 0.14); border: 1px solid rgba(45, 212, 191, 0.45); display: flex; align-items: center; justify-content: center;">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h7" />
+                <polyline points="14 2 14 8 20 8" />
+                <circle cx="16.5" cy="16.5" r="3.5" />
+                <line x1="19.2" y1="19.2" x2="21.5" y2="21.5" />
+              </svg>
+            </div>
+            <div style="font-size: 15px; font-weight: 600; color: #F3F6FC; line-height: 1.34;">
+              Final Evidence-Grounded AI Investigation
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Governance Box: Validator Rule -->
+        <div class="seq-step" style="animation-delay: 3.95s;">
+          <div id="gov-validator" class="interactive-node callout-cyan"
+               data-paths="p-val-gov p-val-final"
+               data-spec="ARCHITECTURE RULE (VALIDATOR): The validator checks document evidence and regulatory citations. Unverified assertions must remain marked as uncertain."
+               style="padding: 14px 13px; display: flex; align-items: flex-start; gap: 8px; border-color: rgba(45, 212, 191, 0.52);">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2DD4BF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <circle cx="12" cy="8" r="0.8" fill="#2DD4BF" stroke="none" />
+            </svg>
+            <p style="font-size: 12.2px; color: #E2E8F0; line-height: 1.4;">
+              The validator checks document evidence and regulatory citations. Unverified assertions must remain marked as uncertain.
+            </p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- =====================================================================
+           BOTTOM-LEFT INSPECTOR BAR & BOTTOM-RIGHT PRESENTATION CONTROLS
+      ====================================================================== -->
+      <footer style="position: absolute; bottom: 16px; left: 55px; right: 55px; height: 32px; display: flex; align-items: center; justify-content: space-between; z-index: 30;">
+        <!-- Inspector Bar -->
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 1220px;">
+          <span class="font-mono" style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 5px; background: #121722; border: 1px solid #2A364F; font-size: 11px; color: #CBD5E1; flex-shrink: 0;">
+            <span style="width: 6px; height: 6px; border-radius: 50%; background: #9D7BFF;"></span>
+            <span style="width: 6px; height: 6px; border-radius: 50%; background: #38BDF8;"></span>
+            SPEC INSPECTOR
+          </span>
+          <span id="inspector-text" style="font-size: 12.5px; color: #8E9BB0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            Click any stage, agent tool, knowledge source, or governance rule to highlight its data path and inspect specifications.
+          </span>
+        </div>
+
+        <!-- Replay & Live Flow Controls -->
+        <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+          <button id="btn-replay" type="button"
+                  style="padding: 4px 12px; border-radius: 6px; background: #141B29; border: 1px solid #2C3954; font-size: 12px; font-weight: 500; color: #CBD5E1; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+            <span>Replay</span>
+          </button>
+
+          <button id="btn-live-flow" type="button"
+                  style="padding: 4px 12px; border-radius: 6px; background: #141B29; border: 1px solid #2C3954; font-size: 12px; font-weight: 500; color: #CBD5E1; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+            <span id="flow-dot" style="width: 7px; height: 7px; border-radius: 50%; background: #38BDF8; transition: background-color 0.25s ease;"></span>
+            <span>Live Flow</span>
+          </button>
+        </div>
+      </footer>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const viewport = document.getElementById('stage-viewport');
+      const stage = document.getElementById('presentation-stage');
+      const pathsContainer = document.getElementById('connector-paths');
+      const pulsesContainer = document.getElementById('connector-pulses');
+      const inspectorText = document.getElementById('inspector-text');
+      const btnReplay = document.getElementById('btn-replay');
+      const btnLiveFlow = document.getElementById('btn-live-flow');
+      const flowDot = document.getElementById('flow-dot');
+
+      const DEFAULT_SPEC = 'Click any stage, agent tool, knowledge source, or governance rule to highlight its data path and inspect specifications.';
+      let scale = 1;
+      let isLiveFlow = true;
+      let selectedNode = null;
+
+      // 1. Dynamic 16:9 Stage Scaling via ResizeObserver
+      function updateScale() {
+        const vw = viewport.clientWidth;
+        const vh = viewport.clientHeight;
+        const pad = 20;
+        scale = Math.min((vw - pad) / 1600, (vh - pad) / 900);
+        stage.style.transform = `scale(${scale})`;
+      }
+
+      // 2. Measure Element Bounding Box in Unscaled 1600x900 Coordinates
+      function getBox(id) {
+        const el = document.getElementById(id);
+        const stageRect = stage.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        return {
+          left: (rect.left - stageRect.left) / scale,
+          right: (rect.right - stageRect.left) / scale,
+          top: (rect.top - stageRect.top) / scale,
+          bottom: (rect.bottom - stageRect.top) / scale,
+          width: rect.width / scale,
+          height: rect.height / scale,
+          cx: ((rect.left + rect.right) / 2 - stageRect.left) / scale,
+          cy: ((rect.top + rect.bottom) / 2 - stageRect.top) / scale
+        };
+      }
+
+      // 3. Build Exact Orthogonal SVG Connectors & Traveling Pulses
+      function buildConnectors() {
+        const bInput = getBox('node-input');
+        const bAgent = getBox('node-ai-agent');
+        const bKB = getBox('node-knowledge-base');
+        const bLLM = getBox('node-llm');
+        const bStruct = getBox('node-structured');
+        const bVal = getBox('node-validator');
+        const bFinal = getBox('node-final');
+        const bGovVal = getBox('gov-validator');
+
+        // 1. INPUT -> AI AGENT (Clean horizontal arrow into AI Agent container)
+        const midX12 = (bInput.right + bAgent.left) / 2;
+        const pInAgent = {
+          id: 'p-in-agent',
+          d: `M ${bInput.right} ${bInput.cy} H ${midX12} V ${bAgent.cy} H ${bAgent.left - 3}`,
+          head: `${bAgent.left - 9},${bAgent.cy - 4.5} ${bAgent.left - 2.5},${bAgent.cy} ${bAgent.left - 9},${bAgent.cy + 4.5}`,
+          stroke: '#9D7BFF',
+          pulseColor: '#C4B5FD',
+          delay: '0.55s',
+          headDelay: '0.9s',
+          dur: '2.5s',
+          begin: '0s'
+        };
+
+        // 2. BIDIRECTIONAL VERTICAL LOOP: AI AGENT <-> KNOWLEDGE BASE
+        const downX = bAgent.cx - 18;
+        const pRagDown = {
+          id: 'p-rag-down',
+          d: `M ${downX} ${bAgent.bottom} V ${bKB.top - 3}`,
+          head: `${downX - 4.5},${bKB.top - 9} ${downX},${bKB.top - 2.5} ${downX + 4.5},${bKB.top - 9}`,
+          stroke: 'url(#gradVioletToCyan)',
+          pulseColor: '#9D7BFF',
+          delay: '1.15s',
+          headDelay: '1.45s',
+          dur: '1.8s',
+          begin: '0.4s'
+        };
+
+        const upX = bAgent.cx + 18;
+        const pRagUp = {
+          id: 'p-rag-up',
+          d: `M ${upX} ${bKB.top} V ${bAgent.bottom + 3}`,
+          head: `${upX - 4.5},${bAgent.bottom + 9} ${upX},${bAgent.bottom + 2.5} ${upX + 4.5},${bAgent.bottom + 9}`,
+          stroke: 'url(#gradCyanToViolet)',
+          pulseColor: '#38BDF8',
+          delay: '1.25s',
+          headDelay: '1.55s',
+          dur: '1.8s',
+          begin: '1.3s'
+        };
+
+        // 3. AI AGENT -> LLM INVESTIGATION (Passing through "Retrieved Regulatory Passages + Document Evidence")
+        const mergeX = 749;
+        const targetY = bLLM.cy;
+        const pAgentLLM = {
+          id: 'p-agent-llm',
+          d: `M ${bAgent.right} ${bAgent.cy} H ${mergeX} V ${targetY} H ${bLLM.left - 3}`,
+          head: `${bLLM.left - 9},${targetY - 4.5} ${bLLM.left - 2.5},${targetY} ${bLLM.left - 9},${targetY + 4.5}`,
+          stroke: '#9D7BFF',
+          pulseColor: '#C4B5FD',
+          delay: '1.85s',
+          headDelay: '2.25s',
+          dur: '2.4s',
+          begin: '0.8s'
+        };
+
+        // 4. KNOWLEDGE BASE -> Upward Merge into LLM INVESTIGATION
+        const pKBLLM = {
+          id: 'p-kb-llm',
+          d: `M ${bKB.right} ${bKB.cy} H ${mergeX} V ${targetY}`,
+          head: null,
+          stroke: '#38BDF8',
+          pulseColor: '#7DD3FC',
+          delay: '1.85s',
+          headDelay: '2.25s',
+          dur: '2.6s',
+          begin: '1.1s'
+        };
+
+        // 5. LLM INVESTIGATION -> STRUCTURED EXPLANATION
+        const pLLMStruct = {
+          id: 'p-llm-struct',
+          d: `M ${bLLM.right} ${bLLM.cy} H ${bStruct.left - 3}`,
+          head: `${bStruct.left - 9},${bLLM.cy - 4.5} ${bStruct.left - 2.5},${bLLM.cy} ${bStruct.left - 9},${bLLM.cy + 4.5}`,
+          stroke: '#9D7BFF',
+          pulseColor: '#C4B5FD',
+          delay: '2.7s',
+          headDelay: '2.95s',
+          dur: '1.7s',
+          begin: '1.5s'
+        };
+
+        // 6. STRUCTURED EXPLANATION -> DETERMINISTIC GROUNDING VALIDATOR
+        const pStructVal = {
+          id: 'p-struct-val',
+          d: `M ${bStruct.right} ${bVal.cy} H ${bVal.left - 3}`,
+          head: `${bVal.left - 9},${bVal.cy - 4.5} ${bVal.left - 2.5},${bVal.cy} ${bVal.left - 9},${bVal.cy + 4.5}`,
+          stroke: '#38BDF8',
+          pulseColor: '#7DD3FC',
+          delay: '3.25s',
+          headDelay: '3.5s',
+          dur: '1.7s',
+          begin: '1.9s'
+        };
+
+        // 7. DETERMINISTIC GROUNDING VALIDATOR -> FINAL EVIDENCE-GROUNDED AI INVESTIGATION
+        const pValFinal = {
+          id: 'p-val-final',
+          d: `M ${bVal.cx} ${bVal.bottom} V ${bFinal.top - 3}`,
+          head: `${bVal.cx - 4.5},${bFinal.top - 9} ${bVal.cx},${bFinal.top - 2.5} ${bVal.cx + 4.5},${bFinal.top - 9}`,
+          stroke: '#2DD4BF',
+          pulseColor: '#5EEAD4',
+          delay: '3.65s',
+          headDelay: '3.9s',
+          dur: '1.6s',
+          begin: '2.2s'
+        };
+
+        // 8. VALIDATOR GOVERNANCE CALLOUT -> DETERMINISTIC GROUNDING VALIDATOR (Left margin elbow link)
+        const linkX = bVal.left - 12;
+        const pValGov = {
+          id: 'p-val-gov',
+          d: `M ${bGovVal.left} ${bGovVal.cy} H ${linkX} V ${bVal.cy + 14} H ${bVal.left}`,
+          head: null,
+          stroke: 'rgba(45, 212, 191, 0.45)',
+          pulseColor: null,
+          delay: '3.95s',
+          headDelay: '4.1s',
+          dur: null,
+          begin: null
+        };
+
+        const connectors = [pInAgent, pRagDown, pRagUp, pAgentLLM, pKBLLM, pLLMStruct, pStructVal, pValFinal, pValGov];
+
+        pathsContainer.innerHTML = '';
+        pulsesContainer.innerHTML = '';
+
+        connectors.forEach((conn) => {
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('id', conn.id);
+          path.setAttribute('d', conn.d);
+          path.setAttribute('class', 'conn-path');
+          path.setAttribute('stroke', conn.stroke);
+          path.style.animationDelay = conn.delay;
+          pathsContainer.appendChild(path);
+
+          const len = path.getTotalLength();
+          path.style.strokeDasharray = `${len}`;
+          path.style.strokeDashoffset = `${len}`;
+
+          if (conn.head) {
+            const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+            arrow.setAttribute('data-parent', conn.id);
+            arrow.setAttribute('points', conn.head);
+            arrow.setAttribute('class', 'conn-arrow');
+            arrow.setAttribute('stroke', conn.pulseColor || conn.stroke);
+            arrow.style.animationDelay = conn.headDelay;
+            pathsContainer.appendChild(arrow);
+          }
+
+          if (conn.pulseColor && conn.dur) {
+            const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            dot.setAttribute('r', '3.6');
+            dot.setAttribute('fill', conn.pulseColor);
+            dot.setAttribute('filter', 'url(#pulseHalo)');
+            dot.setAttribute('class', 'flow-pulse');
+
+            const motion = document.createElementNS('http://www.w3.org/2000/svg', 'animateMotion');
+            motion.setAttribute('dur', conn.dur);
+            motion.setAttribute('begin', conn.begin);
+            motion.setAttribute('repeatCount', 'indefinite');
+            motion.setAttribute('path', conn.d);
+
+            dot.appendChild(motion);
+            pulsesContainer.appendChild(dot);
+          }
+        });
+      }
+
+      // Highlight connected SVG paths when a node is selected
+      function highlightPaths(pathIdsString) {
+        const allPaths = Array.from(pathsContainer.querySelectorAll('.conn-path'));
+        const allArrows = Array.from(pathsContainer.querySelectorAll('.conn-arrow'));
+
+        if (!pathIdsString) {
+          allPaths.forEach((p) => p.classList.remove('conn-dimmed', 'conn-highlighted'));
+          allArrows.forEach((a) => a.classList.remove('conn-dimmed'));
+          return;
+        }
+
+        const activeIds = new Set(pathIdsString.split(/\s+/));
+        allPaths.forEach((p) => {
+          if (activeIds.has(p.id)) {
+            p.classList.remove('conn-dimmed');
+            p.classList.add('conn-highlighted');
+          } else {
+            p.classList.remove('conn-highlighted');
+            p.classList.add('conn-dimmed');
+          }
+        });
+
+        allArrows.forEach((a) => {
+          const parentId = a.getAttribute('data-parent');
+          if (activeIds.has(parentId)) {
+            a.classList.remove('conn-dimmed');
+          } else {
+            a.classList.add('conn-dimmed');
+          }
+        });
+      }
+
+      // ResizeObserver for Responsive 16:9 Scaling
+      const resizeObserver = new ResizeObserver(() => {
+        updateScale();
+        buildConnectors();
+      });
+      resizeObserver.observe(viewport);
+      updateScale();
+      buildConnectors();
+
+      // Replay Entrance Choreography
+      btnReplay.addEventListener('click', () => {
+        stage.classList.remove('is-playing');
+        void stage.offsetWidth;
+        buildConnectors();
+        stage.classList.add('is-playing');
+      });
+
+      // Live Flow Pulse Toggle
+      btnLiveFlow.addEventListener('click', () => {
+        isLiveFlow = !isLiveFlow;
+        if (isLiveFlow) {
+          stage.classList.add('live-flow-enabled');
+          flowDot.style.backgroundColor = '#38BDF8';
+        } else {
+          stage.classList.remove('live-flow-enabled');
+          flowDot.style.backgroundColor = '#475569';
+        }
+      });
+
+      // Interactive Click-to-Highlight & Specification Inspector
+      const nodes = Array.from(document.querySelectorAll('.interactive-node'));
+      nodes.forEach((node) => {
+        node.addEventListener('mouseenter', () => {
+          if (!selectedNode) {
+            inspectorText.textContent = node.getAttribute('data-spec');
+            inspectorText.style.color = '#E2E8F0';
+          }
+        });
+
+        node.addEventListener('mouseleave', () => {
+          if (!selectedNode) {
+            inspectorText.textContent = DEFAULT_SPEC;
+            inspectorText.style.color = '#8E9BB0';
+          }
+        });
+
+        node.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (selectedNode === node) {
+            node.classList.remove('is-active');
+            selectedNode = null;
+            highlightPaths(null);
+            inspectorText.textContent = DEFAULT_SPEC;
+            inspectorText.style.color = '#8E9BB0';
+          } else {
+            if (selectedNode) selectedNode.classList.remove('is-active');
+            selectedNode = node;
+            node.classList.add('is-active');
+            highlightPaths(node.getAttribute('data-paths'));
+            inspectorText.textContent = node.getAttribute('data-spec');
+            inspectorText.style.color = '#E2E8F0';
+          }
+        });
+      });
+
+      // Clicking empty canvas clears selection
+      stage.addEventListener('click', () => {
+        if (selectedNode) {
+          selectedNode.classList.remove('is-active');
+          selectedNode = null;
+          highlightPaths(null);
+          inspectorText.textContent = DEFAULT_SPEC;
+          inspectorText.style.color = '#8E9BB0';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
