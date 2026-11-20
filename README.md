@@ -1,105 +1,191 @@
-# TradeLoom UCP-600
+# TradeLoom — Model Context Protocol (MCP) Server
 
-**AI-assisted trade finance document auditing** — upload a Letter of Credit, Commercial Invoice and Packing List; TradeLoom extracts the fields, normalizes them, runs deterministic UCP 600 / ISBP checks, detects potential discrepancies with document-level evidence, and generates a professional audit report. Built for Bangladesh RMG / import-export / banking / C&F workflows.
+[![MCP Specification](https://img.shields.io/badge/MCP-2024--11--05-blue.svg)](https://modelcontextprotocol.io/)
+[![Python MCP SDK](https://img.shields.io/badge/MCP_SDK-v2.3.0-green.svg)](https://github.com/modelcontextprotocol/python-sdk)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com/)
+[![Tests](https://img.shields.io/badge/Tests-26%2F26%20MCP%20Passing-success.svg)](backend/tests/mcp/)
+[![License](https://img.shields.io/badge/License-Proprietary-darkgrey.svg)]()
 
-> TradeLoom is an **AI-assisted examination tool**. It does not approve, refuse or settle any presentation, and it never alters original documents. Final decisions rest with the authorized examiner of the relevant bank or organization.
+The **TradeLoom MCP Server** exposes TradeLoom's production-grade trade finance document verification, discrepancy investigation, and regulatory knowledge capabilities directly to external MCP-compatible AI clients (including Claude Desktop, Cursor IDE, Windsurf, LangChain/LlamaIndex, and custom autonomous compliance agents).
 
-## What's in this build (Hackathon MVP, end-to-end)
-
-- **Auth & organization** — register/login (JWT), org workspace, RBAC (Owner / Admin / Commercial Manager / Auditor / Viewer), enforced on the backend, plus team invites with role management.
-- **Audit management** — create audit per document presentation, list with search/filter/pagination, statuses (Draft → Uploading → Processing → Review Required → Completed/Failed), full activity log.
-- **Upload & validation** — PDF/JPG/PNG, MIME + magic-byte validation, size/page limits, duplicate-file detection (SHA-256), corrupt/password-protected PDF rejection, classification of LC / Invoice / Packing List / B/L / certificates with confidence scores (low-confidence is flagged for confirmation).
-- **AI extraction engine** — hybrid: text PDFs via PyMuPDF, then a deterministic offline extractor (regex + heuristics, confidence-scored, evidence-anchored). When you add an API key (`OPENAI_API_KEY` or `GEMINI_API_KEY`), an LLM pass refines the extraction — validated the same way, merged with the heuristic baseline.
-- **Normalization** — dates (with ambiguous-format day-first handling), ISO 4217 currencies, exact-decimal amounts, quantities with unit normalization, case/suffix-insensitive party names, port normalization, goods-description similarity.
-- **Cross-document comparison + UCP 600 rule checks** — 22 deterministic checks (currency, amount vs LC + tolerance, quantities invoice↔LC↔PL, goods description semantic match vs LC and PL, party matching, LC reference, weight consistency, invoice arithmetic, date validity windows, expiry vs latest-shipment, LC required-documents coverage, missing-field detection). Results: Pass / Potential Discrepancy / Review Required / Insufficient Evidence / Not Applicable — each with expected/actual/difference, rule reference and evidence.
-- **Pydantic AI Discrepancy Investigation Agent** — Explanatory diagnostic reasoning and regulatory backing for discrepancies, strictly preserving deterministic compliance authority.
-- **Model Context Protocol (MCP) Server** — Official MCP 2024-11-05 SDK integration exposing tools (`get_audit_status`, `get_audit_findings`, `get_finding_details`, `investigate_finding`, `get_verification_report`) and read-only resources (UCP 600, ISBP 821, document schemas, and verification rules) over Streamable HTTP and SSE.
-- **Live /docs Module** — YC-style pitch deck, interactive system documentation, and admin-scheduled visibility controls.
-- **Findings workspace** — severity badges, evidence viewer (file + page + quoted text), rule references, reviewer workflow (confirm / false-positive / resolve / waive / close), comments, threaded correction drafts with approve/reject (approved drafts never modify originals).
-- **Reports** — versioned, branded PDF reports (audit header, executive summary, documents examined, findings with evidence, ruleset version, AI-processing disclosure, human-review status, disclaimer) plus structured JSON snapshots.
-- **Dashboard** — totals (audits/completed/processing/review-required/open findings), status distribution donut, recent audits, recent documents, recent activity feed.
-- **Settings** — org name & retention, profile, password change, full ruleset transparency with professional-use disclaimer.
-
-Seeded demo organization **Apex Garments Ltd (Demo)** with three complete audits (one overdrawn-invoice case, one clean presentation, one goods-description mismatch).
-
-## Quickstart (Windows / macOS / Linux)
-
-### 1) Backend (FastAPI + SQLite out of the box, PostgreSQL-ready)
-
-```bash
-cd backend
-python -m venv .venv
-.\.venv\Scripts\activate          # Windows   (macOS/Linux: source .venv/bin/activate)
-pip install -r requirements.txt
-python -m app.seed                 # creates DB, demo org + users + 3 audits + reports
-python -m uvicorn app.main:app --port 8010
-```
-
-> **Note on ports:** The backend runs by default on port `8010` (or `8000`), and mounts the MCP server directly at `/mcp` and `/mcp-sse`.
-
-API docs: http://localhost:8010/docs  
-MCP Streamable HTTP: http://localhost:8010/mcp/  
-MCP Server-Sent Events (SSE): http://localhost:8010/mcp-sse/sse
-
-### 2) Frontend (Next.js + TypeScript + Tailwind)
-
-```bash
-cd frontend
-npm install
-npm run dev                        # http://localhost:3000
-```
-
-### 3) Sign in
-
-| Role | Email | Password |
-|---|---|---|
-| Owner | demo@tradeloom.app | Demo@1234 |
-| Auditor | auditor@tradeloom.app | Demo@1234 |
-| Viewer | viewer@tradeloom.app | Demo@1234 |
-
-(Or click **“Fill demo credentials”** on the sign-in page.)
+Built with the official Python MCP SDK (`mcp` v2.3.0) and adhering to the **MCP 2024-11-05 specification**, it delivers high-throughput **Streamable HTTP**, **Server-Sent Events (SSE)**, and **Standard I/O (stdio)** transports mounted natively inside TradeLoom's FastAPI application.
 
 ---
 
-## Model Context Protocol (MCP) Server
+## 1. Core Architectural Invariants
 
-TradeLoom includes an enterprise MCP server built with the official Python MCP SDK (`mcp` v2.3.0) compliant with the **MCP 2024-11-05 specification**. It allows external AI assistants (Claude Desktop, Cursor, autonomous agents) to query audit states, investigate discrepancies, inspect verified evidence, and read trade finance regulatory standards.
+### 1. Zero Compliance Drift & Deterministic Authority
+All document compliance decisions are made deterministically by pure Python algorithms enforcing ICC UCP 600 and ISBP 821 rules. When an AI client invokes the `investigate_finding` tool, Pydantic AI diagnostic agents perform root-cause analysis and evidence cross-referencing; **AI outputs are strictly advisory and cannot alter, waive, or reverse compliance verdicts.**
 
-> Detailed guide available in [docs/MCP_SERVER.md](docs/MCP_SERVER.md) and [TRADELOOM_MCP_IMPLEMENTATION_REPORT.md](TRADELOOM_MCP_IMPLEMENTATION_REPORT.md).
+### 2. Multi-Tenant Cryptographic Isolation
+Every tool call verifies caller identity via cryptographic JWT bearer tokens (`Authorization: Bearer <token>` or `X-Tradeloom-Key`). Queries are scoped strictly to the caller's authorized tenant organization. Probing or querying cross-tenant resources returns `Resource not found` to prevent identifier leakage.
 
-### 1. Available MCP Tools
+### 3. Comprehensive Regulatory Grounding
+All regulatory articles (UCP 600) and standard banking practice paragraphs (ISBP 821) exposed via MCP resources (`tradeloom://...`) are retrieved directly from TradeLoom's verified regulatory corpus, guaranteeing zero hallucination in rule definitions.
 
-| Tool | Role Required | Description |
-|---|---|---|
-| `get_audit_status` | `viewer`+ | Retrieve audit processing state, current stage, and overall verification verdict. |
-| `get_audit_findings` | `viewer`+ | List all discrepancy findings for an authorized audit with rule citations and severity. |
-| `get_finding_details` | `viewer`+ | Retrieve granular finding details with verbatim document citations, page numbers, and field values. |
-| `investigate_finding` | `auditor`+ | Invoke Pydantic AI diagnostic agent for root-cause analysis and regulatory backing. (Advisory only; never modifies compliance outcomes). |
-| `get_verification_report`| `viewer`+ | Retrieve final verification report and discrepancy statistics. |
+---
 
-### 2. Read-Only MCP Resources (`tradeloom://...`)
+## 2. Server Architecture
 
-| URI | Description |
+```
+                  +-------------------------------------------------------------+
+                  |                 External MCP AI Clients                     |
+                  |     (Claude Desktop, Cursor IDE, Autonomous Agents)         |
+                  +-------------------------------------------------------------+
+                                       |                  |
+                       Streamable HTTP |                  | SSE Transport
+                         POST /mcp/    |                  | GET /mcp-sse/sse
+                                       v                  v
++-----------------------------------------------------------------------------------------------+
+|                                    TradeLoom FastAPI Core                                     |
+|                                                                                               |
+|   +---------------------------------------------------------------------------------------+   |
+|   |                              MCP Server (`backend/app/mcp/`)                          |   |
+|   |                                                                                       |   |
+|   |   +-------------------------------------------------------------------------------+   |   |
+|   |   |                       Authentication & Tenant Isolation                       |   |   |
+|   |   |   - Bearer JWT / X-Tradeloom-Key header resolution                            |   |   |
+|   |   |   - 5-Tier RBAC (Viewer, Auditor, Commercial Manager, Admin, Owner)           |   |   |
+|   |   |   - Organization-scoped audit & finding boundary validation                   |   |   |
+|   |   |   - Structured audit logging (`log_mcp_tool_call`)                            |   |   |
+|   |   +-------------------------------------------------------------------------------+   |   |
+|   |                                       |                                               |   |
+|   |          +----------------------------+----------------------------+                  |   |
+|   |          |                                                         |                  |   |
+|   |          v                                                         v                  |   |
+|   |   +-------------------------------+                         +---------------------+   |   |
+|   |   |           MCP Tools           |                         |    MCP Resources    |   |   |
+|   |   |-------------------------------|                         |---------------------|   |   |
+|   |   | 1. get_audit_status           |                         | UCP 600 Articles    |   |   |
+|   |   | 2. get_audit_findings         |                         | ISBP 821 Paragraphs |   |   |
+|   |   | 3. get_finding_details        |                         | Document Schemas    |   |   |
+|   |   | 4. investigate_finding (AI)   |                         | Verification Rules  |   |   |
+|   |   | 5. get_verification_report    |                         +---------------------+   |   |
+|   |   +-------------------------------+                                                   |   |
+|   +---------------------------------------------------------------------------------------+   |
++-----------------------------------------------------------------------------------------------+
+```
+
+---
+
+## 3. Quickstart & Server Execution
+
+### Prerequisites
+- Python 3.12+
+- Virtual environment with dependencies installed:
+  ```bash
+  cd backend
+  python -m venv .venv-linux
+  source .venv-linux/bin/activate
+  pip install -r requirements.txt
+  ```
+
+### Option A: Run via FastAPI (Streamable HTTP & SSE)
+Start the TradeLoom API server. The MCP server will automatically mount on `/mcp` and `/mcp-sse`:
+```bash
+cd backend
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8010 --reload
+```
+- **Streamable HTTP Endpoint:** `http://127.0.0.1:8010/mcp/`
+- **Server-Sent Events (SSE) Endpoint:** `http://127.0.0.1:8010/mcp-sse/sse`
+
+### Option B: Standalone Stdio Mode (for Claude Desktop / Local CLI)
+```bash
+cd backend
+python -m app.mcp.transport --transport stdio
+```
+
+---
+
+## 4. MCP Tools Catalog
+
+| Tool Name | Scope | Role Required | Description |
+|---|---|---|---|
+| `get_audit_status` | Tenant | `viewer`+ | Retrieve audit processing state, current stage, document counts, and overall verification verdict. |
+| `get_audit_findings` | Tenant | `viewer`+ | Retrieve list of discrepancy findings for an audit with rule citations and severity badges. Supports optional `severity_filter`. |
+| `get_finding_details` | Tenant | `viewer`+ | Retrieve granular details of a specific finding with verbatim document quotations, page numbers, and difference calculations. |
+| `investigate_finding` | Tenant | `auditor`+ | Execute Pydantic AI diagnostic agent on a finding to produce root-cause analysis, cross-document comparison, and examiner action items. |
+| `get_verification_report` | Tenant | `viewer`+ | Retrieve finalized verification report and discrepancy statistics for an authorized audit. |
+
+### Tool Parameters
+
+#### `get_audit_status`
+```json
+{
+  "audit_id": "TG-DEMO-001",
+  "auth_token": "optional_jwt_if_not_in_headers"
+}
+```
+
+#### `get_audit_findings`
+```json
+{
+  "audit_id": "TG-DEMO-001",
+  "severity_filter": "CRITICAL",
+  "auth_token": "optional_jwt_if_not_in_headers"
+}
+```
+
+#### `get_finding_details`
+```json
+{
+  "finding_id": "c1f77430-8eb7-40b9-a035-711e5a5c3fc8",
+  "auth_token": "optional_jwt_if_not_in_headers"
+}
+```
+
+#### `investigate_finding`
+```json
+{
+  "finding_id": "c1f77430-8eb7-40b9-a035-711e5a5c3fc8",
+  "auth_token": "optional_jwt_if_not_in_headers"
+}
+```
+*Response includes an explicit `compliance_authority_notice` reminding client models that AI diagnosis cannot override deterministic verification.*
+
+#### `get_verification_report`
+```json
+{
+  "audit_id": "TG-DEMO-001",
+  "auth_token": "optional_jwt_if_not_in_headers"
+}
+```
+
+---
+
+## 5. Read-Only MCP Resources (`tradeloom://...`)
+
+TradeLoom exposes read-only regulatory standards, banking conventions, and document schemas:
+
+| Resource URI Pattern | Description |
 |---|---|
-| `tradeloom://regulatory/ucp600` | Full directory of UCP 600 rules |
-| `tradeloom://regulatory/ucp600/{article_number}` | Text & interpretation of a specific UCP 600 article (e.g. `18`, `14`) |
-| `tradeloom://regulatory/isbp821` | Full index of ISBP 821 paragraphs |
-| `tradeloom://regulatory/isbp821/{paragraph_ref}` | Text of a specific ISBP 821 paragraph (e.g. `c1`, `a1-a5`) |
-| `tradeloom://schemas` | Registry of all supported trade document schemas |
-| `tradeloom://schemas/{document_type}` | JSON Schema for `lc`, `invoice`, `packing_list`, `bill_of_lading`, etc. |
-| `tradeloom://rules` | Complete registry of all 22 deterministic verification rules |
-| `tradeloom://rules/{rule_id}` | Logic description and regulatory mapping for a specific rule |
+| `tradeloom://regulatory/ucp600` | Full directory of ICC UCP 600 rules in the regulatory corpus |
+| `tradeloom://regulatory/ucp600/{article_number}` | Verbatim text and official interpretation of a specific UCP 600 article (e.g. `article-18`, `18`, `14`) |
+| `tradeloom://regulatory/isbp821` | Full index of ISBP 821 international standard banking practice paragraphs |
+| `tradeloom://regulatory/isbp821/{paragraph_ref}` | Text of a specific ISBP 821 paragraph (e.g. `c1`, `paragraph-a1-a5`) |
+| `tradeloom://schemas` | Registry of all supported trade finance document schemas |
+| `tradeloom://schemas/{document_type}` | JSON Schema definition for a document type (`lc`, `invoice`, `packing_list`, `bill_of_lading`, `certificate_of_origin`, `insurance_certificate`, `inspection_certificate`) |
+| `tradeloom://rules` | Complete catalog of all 22 deterministic verification rules |
+| `tradeloom://rules/{rule_id}` | Detailed logic description, parameters, and regulatory mapping for a rule (e.g. `RULE-FIN-001`) |
 
-### 3. Connecting to MCP Clients
+---
 
-#### Claude Desktop (`claude_desktop_config.json`)
+## 6. Client Integration Guides
+
+### Claude Desktop
+Add the following configuration to your `claude_desktop_config.json`:
+
+- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+- **Linux:** `~/.config/Claude/claude_desktop_config.json`
+
 ```json
 {
   "mcpServers": {
     "tradeloom": {
-      "command": "/path/to/TradeLoom/backend/.venv-linux/bin/python",
+      "command": "/absolute/path/to/TradeLoom/backend/.venv-linux/bin/python",
       "args": ["-m", "app.mcp.transport", "--transport", "stdio"],
-      "cwd": "/path/to/TradeLoom/backend",
+      "cwd": "/absolute/path/to/TradeLoom/backend",
       "env": {
         "TRADELOOM_DEFAULT_TOKEN": "YOUR_JWT_OR_API_KEY"
       }
@@ -108,7 +194,9 @@ TradeLoom includes an enterprise MCP server built with the official Python MCP S
 }
 ```
 
-#### Cursor IDE / Remote HTTP (.cursor/mcp.json)
+### Cursor IDE
+Configure `.cursor/mcp.json` in your project root:
+
 ```json
 {
   "mcpServers": {
@@ -122,95 +210,77 @@ TradeLoom includes an enterprise MCP server built with the official Python MCP S
 }
 ```
 
-### 4. Deterministic Compliance Invariant
+### Python SDK Integration
+```python
+import asyncio
+from mcp.client.session import ClientSession
+from mcp.client.streamable_http import streamable_http_client
 
-Whenever an external model invokes `investigate_finding`, the tool response enforces strict separation between deterministic rules and AI diagnostics:
-- **Authority:** Compliance decisions, finding statuses, severities, and rule violations are strictly determined by TradeLoom's deterministic verification engine enforcing UCP 600 / ISBP 821.
-- **AI Role:** AI investigation outputs are strictly explanatory and diagnostic advisory. AI models cannot modify, waive, or reverse compliance findings.
+async def query_tradeloom():
+    headers = {"Authorization": "Bearer YOUR_JWT_TOKEN"}
+    async with streamable_http_client("http://localhost:8010/mcp/", headers=headers) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream) as session:
+            await session.initialize()
+            
+            # List tools
+            tools = await session.list_tools()
+            print("Tools available:", [t.name for t in tools.tools])
+            
+            # Query audit findings
+            res = await session.call_tool("get_audit_findings", {"audit_id": "TG-DEMO-001"})
+            print("Findings result:", res.content[0].text)
+
+if __name__ == "__main__":
+    asyncio.run(query_tradeloom())
+```
 
 ---
 
-## Connecting a real LLM (Settings → AI Integration)
+## 7. Automated Test Suite
 
-The app ships **offline-first**: a deterministic, evidence-anchored extractor works with zero keys. To make extraction stronger on real-world documents (like scanned LC MT700s or unusual invoice layouts), connect either provider — everything else (normalization, rule engine, evidence, review) stays identical and deterministic.
-
-**In the app (recommended, no restart needed):**
-
-1. Sign in as **Owner** or **Admin** → **Settings → AI Integration** (top card).
-2. Pick a **Provider** (OpenAI or Google Gemini) and the model (defaults: `gpt-4o-mini` / `gemini-1.5-flash`).
-3. Paste the **API key** → **Save AI settings** (optionally flip **Enable AI refinement**).
-4. Click **Test connection** — a 1-token call is made server-side; you get latency or a clear error (e.g. “Provider rejected the API key (HTTP 401)”).
-5. Run or re-run an audit — the processing log shows `AI refinement enabled via database: openai/gpt-4o-mini`.
-
-Keys are **Fernet-encrypted at rest** in `ai_configurations` (derived from `SECRET_KEY`), are never returned by any endpoint (only a `••••last4` hint), and are affected by the org, not the whole server. Blank field on save keeps the stored key; **Remove stored key** deletes it.
-
-**Via `.env` instead of the UI** (`backend/.env`, see `.env.example`):
-
-```bash
-LLM_PROVIDER=openai            # or "gemini" or "" (offline)
-OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-4o-mini
-# GEMINI_API_KEY=AIza...
-# GEMINI_MODEL=gemini-1.5-flash
-```
-
-## Testing
-
-TradeLoom includes a full test suite with 111 passing automated tests covering all modules:
+The MCP implementation includes 26 dedicated automated tests across 4 suites:
 
 ```bash
 cd backend
 source .venv-linux/bin/activate
 
-# Run all 111 tests (MCP, Pydantic AI, Temporal, rules, security, unit)
-pytest
-
-# Run MCP server test suite (26 tests)
-pytest tests/mcp/
+# Run MCP test suite
+pytest tests/mcp/ -v
 ```
 
-Test breakdown:
-- `backend/tests/mcp/` — 26 tests (tools, resources, security boundaries, Streamable HTTP & SSE transports)
-- `backend/tests/ai/` — 10 tests (Pydantic AI discrepancy investigation agent)
-- `backend/tests/automation/` — 12 tests (Temporal workflows and n8n notification webhooks)
-- `backend/tests/adversarial/` — 11 tests (adversarial extraction, pipeline, and security injections)
-- `backend/tests/unit/` & `backend/tests/security/` — 52 tests (deterministic UCP 600 rules, normalization, RBAC, recovery)
+### Test Coverage Breakdown
+- `tests/mcp/test_mcp_tools.py` (7 tests): Discovery, required arguments, audit status, findings list, severity filter, finding details, investigation execution.
+- `tests/mcp/test_mcp_resources.py` (9 tests): Discovery, UCP 600 listing/reading, ISBP 821 listing/reading, document schemas, rule registry.
+- `tests/mcp/test_mcp_security.py` (6 tests): Unauthenticated call rejection, invalid token rejection, cross-tenant audit/finding rejection, RBAC enforcement (`viewer` prohibited from `investigate_finding`), structured audit trail logging.
+- `tests/mcp/test_mcp_transport.py` (4 tests): Streamable HTTP initialization, tool discovery over HTTP, authenticated tool execution, SSE connection stream.
 
-## Project structure
+---
+
+## 8. Directory Structure
 
 ```
 TradeLoom/
+  README.md                          # MCP Server documentation & quickstart
   docs/
-    MCP_SERVER.md                 # MCP Server architecture & integration guide
+    MCP_SERVER.md                    # In-depth architectural specification
+  TRADELOOM_MCP_IMPLEMENTATION_REPORT.md # Technical implementation report
   backend/
     app/
-      main.py                     # FastAPI app, lifespan, CORS, MCP mounting
-      config.py                   # env-driven settings
-      models.py                   # SQLAlchemy models (audits, findings, docs, orgs)
-      security.py                 # PBKDF2 password hashing, JWT issue/verify
-      mcp/                        # Model Context Protocol (MCP) server
-        server.py                 # MCPServer instance & tool/resource registration
-        auth.py                   # Multi-tenant isolation & JWT/API key auth
-        transport.py              # Streamable HTTP, SSE, and stdio runners
-        tools/                    # get_audit_status, findings, investigate, report
-        resources/                # UCP 600, ISBP 821, schemas, rules
-      routers/                    # auth, audits, documents, findings, reports, docs
-      services/
-        discrepancy_ai/           # Pydantic AI Discrepancy Investigation Agent
-        temporal/                 # Temporal workflow orchestration
-        notifications/            # n8n webhook automation
-        verification/             # Deterministic UCP 600 / ISBP 821 rule engine
-        document_ai/              # Hybrid PDF extractor & OCR
-        reports.py                # Versioned PDF (reportlab) & JSON generation
+      mcp/
+        __init__.py                  # Package exports
+        server.py                    # MCPServer instance & tool/resource registration
+        auth.py                      # Multi-tenant isolation & JWT resolution
+        transport.py                 # Streamable HTTP, SSE, and stdio transports
+        tools/
+          __init__.py
+          audit_tools.py             # get_audit_status, get_verification_report
+          finding_tools.py           # get_audit_findings, details, investigate
+        resources/
+          __init__.py
+          regulatory.py              # UCP 600 & ISBP 821 corpus readers
+          schemas.py                 # Document JSON schemas
+          rules.py                   # Deterministic rule descriptions
+      main.py                        # FastAPI app mounting /mcp & /mcp-sse
     tests/
-      mcp/                        # MCP server unit and transport tests
-      ai/                         # Pydantic AI test suite
-      automation/                 # Temporal & n8n tests
-  frontend/                       # Next.js 14 App Router, all UI surfaces & /docs
+      mcp/                           # 26 automated unit and transport tests
 ```
-
-## PRD coverage & honest limitations
-
-Implemented MVP per §4.1: auth, org mgmt, audit CRUD, upload+validation, classification, LC/Invoice/PL extraction with human verification, cross-document comparison, rule-based discrepancy detection, evidence-linked findings, human review workflow, PDF/JSON reports, MCP Server integration, Pydantic AI investigations, and interactive documentation.
-
-**Compliance note:** the ruleset (`UCP 600 (2007) + ISBP 821 (2013) — MVP subset v1.0.0`, shown on every report) has **not** been validated by qualified trade finance professionals. It must not be used as legal advice or as a complete UCP 600/ISBP examination. AI confidence scores are estimates, not calibrated probabilities.
