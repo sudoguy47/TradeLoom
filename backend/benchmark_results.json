@@ -1,0 +1,83 @@
+{
+  "engine": "TradeLoom Document AI (PyMuPDF + RapidOCR-ONNXRuntime + OpenCV)",
+  "platform": "win32",
+  "python_version": "3.14.7",
+  "total_documents": 6,
+  "total_pages": 6,
+  "avg_native_latency_ms": 309.76,
+  "avg_ocr_latency_ms": 4165.5,
+  "results": [
+    {
+      "file": "01_Letter_of_Credit_LC.pdf",
+      "pages": 1,
+      "native_latency_ms": 550.92,
+      "prep_latency_ms": 90.92,
+      "ocr_latency_ms": 6244.2,
+      "native_chars": 1357,
+      "ocr_chars": 1114,
+      "avg_ocr_confidence": 0.88,
+      "tables_found": 0,
+      "skew_angle": 0.0
+    },
+    {
+      "file": "02_Commercial_Invoice.pdf",
+      "pages": 1,
+      "native_latency_ms": 352.78,
+      "prep_latency_ms": 69.93,
+      "ocr_latency_ms": 3627.6,
+      "native_chars": 514,
+      "ocr_chars": 466,
+      "avg_ocr_confidence": 0.869,
+      "tables_found": 1,
+      "skew_angle": 0.0
+    },
+    {
+      "file": "03_Packing_List.pdf",
+      "pages": 1,
+      "native_latency_ms": 207.99,
+      "prep_latency_ms": 84.99,
+      "ocr_latency_ms": 3140.4,
+      "native_chars": 488,
+      "ocr_chars": 440,
+      "avg_ocr_confidence": 0.863,
+      "tables_found": 0,
+      "skew_angle": 0.0
+    },
+    {
+      "file": "04_Ocean_Bill_of_Lading.pdf",
+      "pages": 1,
+      "native_latency_ms": 222.59,
+      "prep_latency_ms": 110.46,
+      "ocr_latency_ms": 4676.1,
+      "native_chars": 724,
+      "ocr_chars": 596,
+      "avg_ocr_confidence": 0.866,
+      "tables_found": 0,
+      "skew_angle": 0.0
+    },
+    {
+      "file": "05_Certificate_of_Origin.pdf",
+      "pages": 1,
+      "native_latency_ms": 331.51,
+      "prep_latency_ms": 74.57,
+      "ocr_latency_ms": 3771.99,
+      "native_chars": 539,
+      "ocr_chars": 493,
+      "avg_ocr_confidence": 0.88,
+      "tables_found": 1,
+      "skew_angle": 0.0
+    },
+    {
+      "file": "06_Inspection_Certificate.pdf",
+      "pages": 1,
+      "native_latency_ms": 192.79,
+      "prep_latency_ms": 103.87,
+      "ocr_latency_ms": 3532.69,
+      "native_chars": 490,
+      "ocr_chars": 455,
+      "avg_ocr_confidence": 0.874,
+      "tables_found": 0,
+      "skew_angle": 0.0
+    }
+  ]
+}

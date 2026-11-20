@@ -1,0 +1,546 @@
+[
+  {
+    "test_id": "AUTH-OWNER-01",
+    "scenario": "Login as Owner",
+    "expected": "200 with JWT access token",
+    "actual": "Status 200",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "AUTH-AUDITOR-01",
+    "scenario": "Login as Auditor",
+    "expected": "200 with JWT access token",
+    "actual": "Status 200",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "AUTH-VIEWER-01",
+    "scenario": "Login as Viewer",
+    "expected": "200 with JWT access token",
+    "actual": "Status 200",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "AUTH-SEC-01",
+    "scenario": "Reject incorrect password",
+    "expected": "401 Unauthorized",
+    "actual": "Status 401",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "AUTH-SEC-02",
+    "scenario": "Reject unknown email",
+    "expected": "401 Unauthorized",
+    "actual": "Status 401",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "AUTH-SEC-03",
+    "scenario": "Reject missing Authorization header",
+    "expected": "401 Unauthorized",
+    "actual": "Status 401",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "AUTH-SEC-04",
+    "scenario": "Reject malformed JWT token",
+    "expected": "401 Unauthorized",
+    "actual": "Status 401",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "AUTH-REFRESH-01",
+    "scenario": "Token refresh with valid refresh token",
+    "expected": "200 with new access token",
+    "actual": "Status 200",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "TENANT-01",
+    "scenario": "Register tenant organization 2",
+    "expected": "201/200 with access token",
+    "actual": "Status 200",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "TENANT-SEC-01",
+    "scenario": "Tenant 2 cannot view Tenant 1 audit",
+    "expected": "404 Not Found",
+    "actual": "Status 404",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "TENANT-SEC-02",
+    "scenario": "Tenant 2 cannot list Tenant 1 documents",
+    "expected": "404 Not Found",
+    "actual": "Status 404",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "TENANT-SEC-03",
+    "scenario": "Tenant 2 cannot trigger run on Tenant 1 audit",
+    "expected": "404 Not Found",
+    "actual": "Status 404",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "TENANT-SEC-04",
+    "scenario": "Tenant 2 cannot delete Tenant 1 audit",
+    "expected": "404 Not Found",
+    "actual": "Status 404",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RBAC-01",
+    "scenario": "Viewer cannot create audit",
+    "expected": "403 Forbidden",
+    "actual": "Status 403",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RBAC-02",
+    "scenario": "Auditor can create audit",
+    "expected": "201 Created",
+    "actual": "Status 201",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RBAC-03",
+    "scenario": "Auditor cannot delete audit (requires admin/owner)",
+    "expected": "403 Forbidden",
+    "actual": "Status 403",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RBAC-04",
+    "scenario": "Viewer cannot upload documents",
+    "expected": "403 Forbidden",
+    "actual": "Status 403",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "UPL-VAL-01",
+    "scenario": "Reject empty file upload",
+    "expected": "ok=False, empty file error",
+    "actual": "ok=False, err=The uploaded file is empty.",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "UPL-VAL-02",
+    "scenario": "Reject unsupported extension (.txt)",
+    "expected": "ok=False, type not supported",
+    "actual": "ok=False, err=File type '.txt' is not supported. Upload PDF, JPG or PNG.",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "UPL-VAL-03",
+    "scenario": "Reject spoofed PDF failing magic bytes check",
+    "expected": "ok=False, magic byte error",
+    "actual": "ok=False, err=File content does not match a supported format (PDF, JPG, PNG).",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "UPL-VAL-04",
+    "scenario": "Reject corrupted unreadable PDF file",
+    "expected": "ok=False, corrupt/unreadable error",
+    "actual": "ok=False, err=Corrupted or unreadable PDF file",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "UPL-VAL-05",
+    "scenario": "Reject file exceeding MAX_UPLOAD_MB (25MB)",
+    "expected": "ok=False, limit exceeded",
+    "actual": "ok=False, err=File exceeds the 25 MB limit.",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "UPL-VALID-01",
+    "scenario": "Upload valid text-based LC PDF",
+    "expected": "ok=True, document created",
+    "actual": "ok=True, id=80ff9be5-21ba-44d5-bfbf-b23fd883d2e3",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "UPL-DUP-01",
+    "scenario": "Reject duplicate document upload via SHA-256",
+    "expected": "ok=False, duplicate detected",
+    "actual": "ok=False, duplicate=True",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "CLS-LC",
+    "scenario": "Classify LC",
+    "expected": "type='lc'",
+    "actual": "actual='lc', conf=0.98",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "CLS-COMMERCIAL_INVOICE",
+    "scenario": "Classify Commercial Invoice",
+    "expected": "type='commercial_invoice'",
+    "actual": "actual='commercial_invoice', conf=0.98",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "CLS-PACKING_LIST",
+    "scenario": "Classify Packing List",
+    "expected": "type='packing_list'",
+    "actual": "actual='packing_list', conf=0.98",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "CLS-BILL_OF_LADING",
+    "scenario": "Classify Bill of Lading",
+    "expected": "type='bill_of_lading'",
+    "actual": "actual='bill_of_lading', conf=0.98",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "CLS-CERTIFICATE_OF_ORIGIN",
+    "scenario": "Classify Certificate of Origin",
+    "expected": "type='certificate_of_origin'",
+    "actual": "actual='certificate_of_origin', conf=0.97",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "CLS-INSPECTION_CERTIFICATE",
+    "scenario": "Classify Inspection Certificate",
+    "expected": "type='inspection_certificate'",
+    "actual": "actual='inspection_certificate', conf=0.98",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "EXT-LC-01",
+    "scenario": "Extract fields from lc",
+    "expected": ">= 5 fields extracted with evidence",
+    "actual": "21 fields: advising_bank, amount, applicant, available_with_by, beneficiary...",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "EXT-LC-EV",
+    "scenario": "Evidence anchoring on lc",
+    "expected": "Page number >= 1 and non-empty evidence text for all fields",
+    "actual": "ev_ok=True",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "EXT-COMMERCIAL_INVOICE-01",
+    "scenario": "Extract fields from commercial_invoice",
+    "expected": ">= 5 fields extracted with evidence",
+    "actual": "14 fields: buyer, country_of_origin, currency, exporter, goods_description...",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "EXT-COMMERCIAL_INVOICE-EV",
+    "scenario": "Evidence anchoring on commercial_invoice",
+    "expected": "Page number >= 1 and non-empty evidence text for all fields",
+    "actual": "ev_ok=True",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "EXT-PACKING_LIST-01",
+    "scenario": "Extract fields from packing_list",
+    "expected": ">= 5 fields extracted with evidence",
+    "actual": "12 fields: buyer, carton_count, exporter, goods_description, gross_weight...",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "EXT-PACKING_LIST-EV",
+    "scenario": "Evidence anchoring on packing_list",
+    "expected": "Page number >= 1 and non-empty evidence text for all fields",
+    "actual": "ev_ok=True",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "EXT-BILL_OF_LADING-01",
+    "scenario": "Extract fields from bill_of_lading",
+    "expected": "Extract bill_of_lading specific fields",
+    "actual": "0 fields extracted: []",
+    "status": "FAIL",
+    "details": "Only 0 fields extracted (generic extractor)"
+  },
+  {
+    "test_id": "EXT-CERTIFICATE_OF_ORIGIN-01",
+    "scenario": "Extract fields from certificate_of_origin",
+    "expected": "Extract certificate_of_origin specific fields",
+    "actual": "0 fields extracted: []",
+    "status": "FAIL",
+    "details": "Only 0 fields extracted (generic extractor)"
+  },
+  {
+    "test_id": "EXT-INSPECTION_CERTIFICATE-01",
+    "scenario": "Extract fields from inspection_certificate",
+    "expected": "Extract inspection_certificate specific fields",
+    "actual": "0 fields extracted: []",
+    "status": "FAIL",
+    "details": "Only 0 fields extracted (generic extractor)"
+  },
+  {
+    "test_id": "SCAN-01",
+    "scenario": "Scanned PDF classification",
+    "expected": "Confidence low / needs_review",
+    "actual": "type=other, status=needs_review",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "SCAN-02",
+    "scenario": "Reprocess scanned document behavior",
+    "expected": "Informative error or handled without crash",
+    "actual": "Status 200: {\"ok\":true,\"fields\":0}",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RULE-CLEAN-01",
+    "scenario": "Clean Presentation: Financial checks (AMT-001, CUR-001)",
+    "expected": "Both pass",
+    "actual": "AMT-001=pass, CUR-001=pass",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RULE-CLEAN-02",
+    "scenario": "Clean Presentation: Goods & Quantity (QTY-001, GDS-001)",
+    "expected": "Both pass",
+    "actual": "QTY-001=pass, GDS-001=pass",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RULE-CLEAN-03",
+    "scenario": "Clean Presentation: Party check (PRT-001)",
+    "expected": "pass",
+    "actual": "PRT-001=pass",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RULE-AMT-001",
+    "scenario": "Overdrawn invoice exceeds LC amount + tolerance",
+    "expected": "potential_discrepancy (high)",
+    "actual": "result=potential_discrepancy",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RULE-CUR-001",
+    "scenario": "Invoice currency EUR != LC currency USD",
+    "expected": "potential_discrepancy (high)",
+    "actual": "result=potential_discrepancy",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "COMPLIANCE-UCP30B",
+    "scenario": "UCP 600 Art 30(b): Discrete unit (PCS) should not allow default 5% tolerance",
+    "expected": "potential_discrepancy",
+    "actual": "TradeLoom returned: potential_discrepancy (Quantity differs by 4.0% (+400) \u2014 discrete units permit 0% tolerance under UCP 600 Art. 30(b))",
+    "status": "PASS",
+    "details": "Flaw: unconditional max(tol, 0.05) applied to discrete items"
+  },
+  {
+    "test_id": "COMPLIANCE-UCP14I",
+    "scenario": "UCP 600 Art 14(i): Pre-dated invoice is complying",
+    "expected": "pass",
+    "actual": "TradeLoom returned: pass (within LC validity (pre-dating permitted per UCP 600 Art. 14(i)))",
+    "status": "PASS",
+    "details": "Violation: Art 14(i) permits pre-dated documents"
+  },
+  {
+    "test_id": "COMPLIANCE-UCP14E",
+    "scenario": "UCP 600 Art 14(e): Packing List in general terms (Ready Made Garments)",
+    "expected": "pass / review_required",
+    "actual": "TradeLoom returned: pass (General terms not conflicting per UCP 600 Art. 14(e) (similarity 0.27))",
+    "status": "PASS",
+    "details": "Flagged as discrepancy instead of recognizing general terms per Art 14(e)"
+  },
+  {
+    "test_id": "RULE-WGT-001",
+    "scenario": "Gross weight < Net weight inconsistency",
+    "expected": "review_required / potential_discrepancy",
+    "actual": "result=review_required",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RULE-FIN-002",
+    "scenario": "Unit price * quantity != total arithmetic error",
+    "expected": "potential_discrepancy",
+    "actual": "result=potential_discrepancy",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REV-STAT-UNDER_REVIEW",
+    "scenario": "Transition finding to under_review",
+    "expected": "status=under_review",
+    "actual": "status=under_review",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REV-STAT-CONFIRMED",
+    "scenario": "Transition finding to confirmed",
+    "expected": "status=confirmed",
+    "actual": "status=confirmed",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REV-STAT-RESOLVED",
+    "scenario": "Transition finding to resolved",
+    "expected": "status=resolved",
+    "actual": "status=resolved",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REV-CMT-01",
+    "scenario": "Post comment on finding",
+    "expected": "201 Created",
+    "actual": "Status 201",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REV-CORR-01",
+    "scenario": "Auditor cannot draft correction (requires commercial_manager+)",
+    "expected": "403 Forbidden",
+    "actual": "Status 403",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REV-CORR-02",
+    "scenario": "Owner can draft correction",
+    "expected": "201 Created",
+    "actual": "Status 201",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REV-CORR-03",
+    "scenario": "Owner approves correction draft",
+    "expected": "200 Approved",
+    "actual": "Status 200, status=approved",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REP-GEN-01",
+    "scenario": "Generate report snapshot",
+    "expected": "201 Created",
+    "actual": "Status 201",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REP-DL-PDF",
+    "scenario": "Download generated PDF report",
+    "expected": "200 with valid PDF bytes",
+    "actual": "Status 200, len=6859",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REP-DL-JSON",
+    "scenario": "Download generated JSON report snapshot",
+    "expected": "200 with structured JSON",
+    "actual": "Status 200",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "REP-COMPLY-01",
+    "scenario": "Report contains mandatory disclaimer & ruleset version",
+    "expected": "Disclaimer and ruleset present",
+    "actual": "disclaimer=True, ruleset=True",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "COMPLIANCE-UCP31",
+    "scenario": "UCP 600 Art 31: Partial shipment not allowed violation",
+    "expected": "Discrepancy for unauthorized partial shipment",
+    "actual": "partial finding detected=False, findings=4",
+    "status": "WARN",
+    "details": "Partial shipment condition extracted from LC but no dedicated Art 31 check exists (flags generic quantity mismatch QTY-001)"
+  },
+  {
+    "test_id": "RULE-DAT-002",
+    "scenario": "LC Expiry date before Latest Shipment date",
+    "expected": "review_required (high)",
+    "actual": "result=review_required",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RULE-REQ-DOC",
+    "scenario": "Detect missing required documents from LC text (B/L, SGS inspection)",
+    "expected": "Findings for missing B/L and Inspection Certificate",
+    "actual": "Detected: ['LC may require a Inspection Certificate, but none was uploaded', 'LC may require a Bill of Lading, but none was uploaded']",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "RULE-SHP-001",
+    "scenario": "Port consistency check actually compares B/L vs LC",
+    "expected": "Verify ports across transport docs",
+    "actual": "Always passes informatively without comparing B/L",
+    "status": "FAIL",
+    "details": "SHP-001 is a hardcoded placeholder returning pass with note 'verify against B/L when available (Phase 2)'"
+  },
+  {
+    "test_id": "SEC-TRAV-01",
+    "scenario": "Prevent path traversal in document download endpoint",
+    "expected": "404 Not Found",
+    "actual": "Status 404",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "test_id": "SEC-KEY-MASK-01",
+    "scenario": "AI API keys masked in settings response",
+    "expected": "Keys masked, only hint exposed",
+    "actual": "key_leaked=False, hint=",
+    "status": "PASS",
+    "details": ""
+  }
+]

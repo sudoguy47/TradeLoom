@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 116" width="460" height="116" fill="none">
+  <defs>
+    <mask id="weave-r3-dark">
+      <rect width="120" height="116" fill="white" />
+      <path d="M 6 16 H 24 A 36 36 0 0 1 60 52" stroke="black" stroke-width="11.5" stroke-linecap="butt" />
+    </mask>
+    <mask id="weave-l3-dark">
+      <rect width="120" height="116" fill="white" />
+      <path d="M 102 28 H 84 A 24 24 0 0 0 60 52" stroke="black" stroke-width="11.5" stroke-linecap="butt" />
+    </mask>
+    <mask id="weave-r2-dark">
+      <rect width="120" height="116" fill="white" />
+      <path d="M 6 16 H 24 A 36 36 0 0 1 60 52" stroke="black" stroke-width="11.5" stroke-linecap="butt" />
+    </mask>
+  </defs>
+
+  <g id="tradeloom-symbol">
+    <path d="M 6 40 H 24 A 12 12 0 0 1 36 52 V 106" stroke="#16A6A0" stroke-width="7.5" stroke-linecap="butt" />
+    <path d="M 6 28 H 24 A 24 24 0 0 1 48 52 V 106" stroke="#16A6A0" stroke-width="7.5" stroke-linecap="butt" />
+    <path d="M 102 40 H 84 A 12 12 0 0 0 72 52 V 106" stroke="#36B98A" stroke-width="7.5" stroke-linecap="butt" />
+    <path d="M 102 28 H 84 A 24 24 0 0 0 60 52 V 106" stroke="#36B98A" stroke-width="7.5" stroke-linecap="butt" mask="url(#weave-r2-dark)" />
+    <path d="M 102 16 H 84 A 36 36 0 0 0 48 52" stroke="#36B98A" stroke-width="7.5" stroke-linecap="butt" mask="url(#weave-r3-dark)" />
+    <path d="M 6 16 H 24 A 36 36 0 0 1 60 52" stroke="#16A6A0" stroke-width="7.5" stroke-linecap="butt" mask="url(#weave-l3-dark)" />
+  </g>
+
+  <text x="128" y="73" fill="#FFFFFF" font-family="'Inter', 'Plus Jakarta Sans', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="44" font-weight="700" letter-spacing="2.5">TRADELOOM</text>
+</svg>
