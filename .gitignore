@@ -75,3 +75,7 @@ Thumbs.db
 # Confidential Internal Engineering Documentation & Private Audits
 internal_confidential_reports/
 
+
+# Generated training outputs / local shortcuts
+Train_resource/outputs/
+Videos - Shortcut.lnk

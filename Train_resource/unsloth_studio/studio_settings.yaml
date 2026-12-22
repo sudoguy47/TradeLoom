@@ -1,0 +1,43 @@
+# REFERENCE ONLY — mirror of ../config.yaml mapped to Unsloth Studio GUI fields.
+# The GUI fields in README.md are the source of truth. Studio's own
+# Save/Upload YAML schema varies by version (sections: training/lora/logging);
+# if you use Save in the GUI, commit the file Studio exports from your run.
+# Do NOT expect Train_resource/config.yaml to import verbatim into Studio.
+
+model:
+  model_type: Text
+  model_id: "Qwen/Qwen2.5-3B-Instruct"
+  method: QLoRA              # 4-bit quantization on
+
+dataset:
+  train_file: "dataset/tradeloom_train_messages.jsonl"        # 1987 rows, format: chatml
+  eval_file: "dataset/tradeloom_validation_messages.jsonl"    # 249 rows, format: chatml
+  # test file (DO_NOT_UPLOAD_test_messages.jsonl, 246 rows) is NEVER uploaded to Studio.
+
+hyperparameters:
+  context_length: 3072       # measured max 2783 tokens; NEVER the 2048 default (truncates 523 train rows)
+  learning_rate: 0.0001
+  max_steps: 0               # 0 = use epochs
+
+lora:
+  r: 16
+  lora_alpha: 32
+  dropout: 0.05
+  bias: "none"
+  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+
+training:
+  num_train_epochs: 3
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 8     # effective batch 16
+  weight_decay: 0.01
+  optim: "adamw_8bit"                # Studio default; script config used adamw_torch (either is fine on T4)
+  lr_scheduler_type: "cosine"        # Studio default is linear -- change it
+  warmup_steps: 11                   # ~3% of ~372 total steps (script config used warmup_ratio 0.03)
+  gradient_checkpointing: "unsloth"
+  packing: false
+  train_on_completions: true         # assistant-only loss; VERIFY via Preview tokens before training
+  seed: 3407
+  eval_steps: 100                    # requires the eval dataset above to be set first
+  save_steps: 100
+  save_total_limit: 3
