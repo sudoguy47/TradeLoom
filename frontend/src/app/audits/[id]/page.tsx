@@ -10,15 +10,17 @@ import AppShell from "@/components/AppShell";
 import { AuditStatusBadge, FindingStatusBadge, SeverityBadge } from "@/components/Badges";
 import { ChartCard, ChartTooltip, CHART_AXIS, CHART_GRID, SEVERITY_COLORS } from "@/components/charts";
 import { ConfidenceBar, EmptyState, Spinner } from "@/components/ConfidenceBar";
+import { AuditReplayAndVersions } from "@/components/AuditReplayAndVersions";
 import { CrossDocumentComparison } from "@/components/CrossDocumentComparison";
 import { DocumentRelationshipGraph, type ExtractionSummary } from "@/components/DocumentRelationshipGraph";
+import { EvidenceTraceabilityGraph } from "@/components/EvidenceTraceabilityGraph";
 import { Icons } from "@/components/Icons";
 import { ProcessingPipeline, type FieldStats, type WorkspaceTab } from "@/components/ProcessingPipeline";
 import { RuleEngineDiagram } from "@/components/RuleEngineDiagram";
 import { api, API_URL, downloadFile, getToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type {
-  AuditDetail, AuditDocument, BatchInvestigationResponse, ComparisonRow, ExtractedField, Finding, FindingDetail, FindingInvestigation, FindingSeverity,
+  AuditDetail, AuditDocument, AuditWorkflowResponse, BatchInvestigationResponse, ComparisonRow, ExtractedField, Finding, FindingDetail, FindingInvestigation, FindingSeverity, IndependentVerificationResult,
   GeneratedReport,
 } from "@/lib/types";
 
@@ -249,6 +251,8 @@ function AuditWorkspace() {
               { id: "comparison", label: "Comparison" },
               { id: "rules", label: "Rule Engine" },
               { id: "findings", label: `Findings (${audit.findings_summary.unresolved})` },
+              { id: "traceability", label: "Evidence Graph" },
+              { id: "replay", label: "Revisions & Replay" },
               { id: "report", label: "Report" },
             ] as { id: Tab; label: string }[]).map((t) => (
               <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab ${tab === t.id ? "tab-active" : ""}`} onClick={() => setTab(t.id)}>
@@ -290,6 +294,26 @@ function AuditWorkspace() {
               onChanged={async () => { await loadFindings(); await loadAudit(); await loadResults(); }}
             />
           )}
+          {tab === "traceability" && (
+            <EvidenceTraceabilityGraph
+              auditId={auditId}
+              findings={findings}
+              canEdit={canEdit}
+              onNavigateEvidence={(docId, pageNo) => {
+                setFocusDocId(docId);
+                setFocusPage(pageNo);
+                setTab("extraction");
+              }}
+            />
+          )}
+          {tab === "replay" && (
+            <AuditReplayAndVersions
+              auditId={auditId}
+              documents={audit.documents}
+              canEdit={canEdit}
+              onChanged={async () => { await loadFindings(); await loadAudit(); await loadResults(); }}
+            />
+          )}
           {tab === "report" && (
             <ReportTab auditId={auditId} auditStatus={audit.status} canEdit={canEdit} audit={audit} comparisonCounts={comparisonCounts} fieldStats={fieldStats} />
           )}
@@ -309,6 +333,32 @@ function OverviewTab({ audit, comparisonCounts, onGoFindings, onGoDocuments }: {
   onGoFindings: () => void;
   onGoDocuments: () => void;
 }) {
+  const [wfData, setWfData] = useState<AuditWorkflowResponse | null>(null);
+  const [wfBusy, setWfBusy] = useState(false);
+
+  const loadWorkflow = useCallback(async () => {
+    try {
+      const data = await api.get<AuditWorkflowResponse>(`/api/v1/audits/${audit.id}/workflow`);
+      setWfData(data);
+    } catch {
+      /* ignore */
+    }
+  }, [audit.id]);
+
+  useEffect(() => {
+    loadWorkflow();
+  }, [loadWorkflow, audit.status]);
+
+  async function decideWorkflowApproval(approvalId: string, decision: "approve" | "reject") {
+    setWfBusy(true);
+    try {
+      await api.post(`/api/v1/approvals/${approvalId}/decision`, { decision, notes: "" });
+      await loadWorkflow();
+    } finally {
+      setWfBusy(false);
+    }
+  }
+
   const lc = audit.letter_of_credit;
   const infoRows: [string, string][] = [
     ["Audit Reference", audit.reference],
@@ -443,8 +493,68 @@ function OverviewTab({ audit, comparisonCounts, onGoFindings, onGoDocuments }: {
         )}
       </div>
 
-      {/* Right rail: processing log */}
-      <div className="xl:col-span-2">
+      {/* Right rail: workflow observability + processing log */}
+      <div className="space-y-5 xl:col-span-2">
+        {wfData?.workflow && (
+          <section className="card p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[14px] font-semibold text-ink">Workflow Execution</h2>
+                <p className="text-[11px] text-muted">
+                  {wfData.workflow.orchestrator} · Stage {wfData.workflow.stage_index}/{wfData.workflow.total_stages} · {wfData.workflow.current_stage}
+                </p>
+              </div>
+              <span className={`chip ${
+                wfData.workflow.status === "completed" ? "tone-ok"
+                : wfData.workflow.status === "failed" || wfData.workflow.status === "cancelled" ? "tone-danger"
+                : "tone-warn"
+              }`}>
+                {wfData.workflow.status}
+              </span>
+            </div>
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-interactive">
+              <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${wfData.workflow.progress_pct}%` }} />
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
+              <span>Retries: <strong className="text-ink">{wfData.workflow.retry_count}</strong></span>
+              <span>Stages logged: <strong className="text-ink">{wfData.workflow.stage_timings.length}</strong></span>
+            </div>
+            {wfData.workflow.last_error && (
+              <p className="mt-2 rounded bg-[#eb5757]/10 px-2.5 py-1.5 text-[11px] text-[#f0a3a3]">
+                {wfData.workflow.last_error}
+              </p>
+            )}
+            {wfData.pending_approvals.length > 0 && (
+              <div className="mt-3 space-y-2 border-t border-line pt-3">
+                <p className="label text-warn">Pending Human Approvals ({wfData.pending_approvals.length})</p>
+                {wfData.pending_approvals.map((ap) => (
+                  <div key={ap.id} className="rounded-md border border-line bg-surface-elevated p-2.5 text-[11px]">
+                    <p className="font-medium text-ink">{ap.reason || ap.approval_type}</p>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        disabled={wfBusy}
+                        onClick={() => decideWorkflowApproval(ap.id, "approve")}
+                        className="btn-secondary h-7 px-2 text-[11px]"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        disabled={wfBusy}
+                        onClick={() => decideWorkflowApproval(ap.id, "reject")}
+                        className="btn-ghost h-7 px-2 text-[11px]"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         <section className="card p-5">
           <h2 className="text-[14px] font-semibold text-ink">Processing Log</h2>
           {audit.events.length === 0 ? (
@@ -1455,6 +1565,9 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onNavig
   const [investigation, setInvestigation] = useState<FindingInvestigation | null>(null);
   const [investigating, setInvestigating] = useState(false);
   const [investigateError, setInvestigateError] = useState<string | null>(null);
+  const [verification, setVerification] = useState<IndependentVerificationResult | null>(null);
+  const [verifyingIndependently, setVerifyingIndependently] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
     setLoadingDetail(true);
@@ -1486,13 +1599,29 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onNavig
     try {
       const res = await api.post<FindingInvestigation>(`/api/v1/findings/${finding.id}/investigate`, { force });
       setInvestigation(res);
-      if (res.status === "failed") {
-        setInvestigateError(res.error_message || "Investigation failed.");
+      if (res.status === "failed" || res.status === "unavailable") {
+        setInvestigateError(res.error_message || (res.status === "unavailable" ? "AI provider unavailable (offline)." : "Investigation failed."));
       }
     } catch (e) {
       setInvestigateError(e instanceof Error ? e.message : "Investigation failed.");
     } finally {
       setInvestigating(false);
+    }
+  }
+
+  async function triggerIndependentVerification() {
+    setVerifyingIndependently(true);
+    setVerifyError(null);
+    try {
+      const res = await api.post<IndependentVerificationResult>(
+        `/api/v1/findings/${finding.id}/verify-independent?use_critic_llm=false`,
+        {}
+      );
+      setVerification(res);
+    } catch (e) {
+      setVerifyError(e instanceof Error ? e.message : "Independent verification failed.");
+    } finally {
+      setVerifyingIndependently(false);
     }
   }
 
@@ -1523,6 +1652,8 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onNavig
     setBusy(true);
     try {
       await api.post(`/api/v1/findings/${finding.id}/corrections`, {
+        document_type: "",
+        target_field: finding.related_fields?.[0] ?? "",
         correction_type: correctionType,
         proposed_value: proposedValue.trim(),
         explanation: explanation.trim(),
@@ -1680,16 +1811,20 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onNavig
               </div>
             )}
 
-            {investigation && investigation.status !== "failed" ? (
+            {investigation && investigation.status !== "failed" && investigation.status !== "unavailable" ? (
               <div className="mt-3 space-y-3">
                 {/* Diagnostic Certainty Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-elevated px-3 py-2 text-[11px]">
                   <div className="flex items-center gap-2">
                     <span className="text-muted">AI Diagnostic Certainty:</span>
                     <span className="font-mono font-semibold tabular-nums text-ink">
-                      {Math.round((investigation.confidence_score || 0) * 100)}%
+                      {typeof investigation.confidence_score === "number"
+                        ? `${Math.round(investigation.confidence_score * 100)}%`
+                        : "N/A"}
                     </span>
-                    <span className="text-[10px] text-muted">({investigation.is_conclusive ? "Conclusive" : "Inconclusive"})</span>
+                    <span className="text-[10px] text-muted">
+                      ({investigation.status === "completed_with_warnings" ? "Completed with Warnings" : investigation.is_conclusive ? "Conclusive" : "Inconclusive"})
+                    </span>
                   </div>
                   <span className="text-[10px] text-muted italic">
                     Diagnostic assessment only · Deterministic verification remains compliance authority
@@ -1780,6 +1915,64 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onNavig
                 <p>No Pydantic AI investigation generated yet. Click above to run grounded discrepancy analysis.</p>
               </div>
             ) : null}
+
+            {/* Layer 3-5 Independent Verification Pipeline */}
+            <div className="mt-4 border-t border-line pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-[12px] font-semibold text-ink">Independent Verification Pipeline</span>
+                  {verification && (
+                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      verification.final_investigation_status === "VERIFIED"
+                        ? "bg-ok/15 text-ok"
+                        : verification.final_investigation_status === "CONFLICTING_EVIDENCE" || verification.final_investigation_status === "REGULATORY_REFERENCE_UNVERIFIED"
+                        ? "bg-danger/15 text-danger"
+                        : "bg-warn/15 text-warn"
+                    }`}>
+                      {verification.final_investigation_status}
+                    </span>
+                  )}
+                  {verification?.human_review_required && (
+                    <span className="rounded bg-warn/15 px-2 py-0.5 text-[10px] font-medium text-warn">
+                      Human Review Required
+                    </span>
+                  )}
+                </div>
+                {canEdit && (
+                  <button
+                    onClick={triggerIndependentVerification}
+                    disabled={verifyingIndependently}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md bg-interactive px-2.5 text-[11px] font-medium text-ink ring-1 ring-inset ring-line transition-colors hover:bg-white/[0.06] disabled:opacity-50"
+                  >
+                    {verifyingIndependently ? "Verifying…" : verification ? "Re-verify Layers" : "Run Independent Verification"}
+                  </button>
+                )}
+              </div>
+              {verifyError && (
+                <div className="mt-2 rounded-md border border-danger/30 bg-danger/10 p-2 text-[11px] text-[#f0a3a3]">
+                  {verifyError}
+                </div>
+              )}
+              {verification && (
+                <div className="mt-2.5 space-y-2 text-[11px]">
+                  <p className="text-ink/80">{verification.summary}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {verification.verifier_results.map((vr, idx) => (
+                      <span key={idx} className="rounded bg-surface-elevated px-2 py-0.5 font-mono text-[10px] text-muted ring-1 ring-inset ring-line">
+                        {vr.verifier_role}: {vr.status} ({vr.latency_ms}ms)
+                      </span>
+                    ))}
+                  </div>
+                  {verification.unresolved_questions.length > 0 && (
+                    <ul className="list-disc pl-4 text-[#e3c878]">
+                      {verification.unresolved_questions.map((q, idx) => (
+                        <li key={idx}>{q}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
 
@@ -1840,7 +2033,7 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onNavig
                   <ul className="mt-1.5 space-y-1.5">
                     {detail.corrections.map((c) => (
                       <li key={c.id} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface-elevated px-3 py-2 text-[11px]">
-                        <span className={`chip ${c.status === "approved" ? "tone-ok" : c.status === "rejected" ? "tone-danger" : "tone-warn"}`}>{c.status}</span>
+                        <span className={`chip ${c.status === "approved" || c.status === "applied" ? "tone-ok" : c.status === "rejected" ? "tone-danger" : "tone-warn"}`}>{c.status}</span>
                         <span className="min-w-0 flex-1 break-words text-ink/80">{c.proposed_value}</span>
                         {c.status === "draft" && canApprove && (
                           <span className="flex gap-1.5">

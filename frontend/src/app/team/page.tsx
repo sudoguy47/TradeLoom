@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Spinner } from "@/components/ConfidenceBar";
 import { Icons } from "@/components/Icons";
@@ -16,16 +16,28 @@ interface Member {
   created_at: string | null;
 }
 
-const ROLE_OPTIONS = [
-  { value: "owner", label: "Owner" },
-  { value: "admin", label: "Admin" },
-  { value: "commercial_manager", label: "Commercial Manager" },
-  { value: "auditor", label: "Auditor" },
-  { value: "viewer", label: "Viewer" },
+interface RoleOption {
+  value: string;
+  label: string;
+  description: string;
+  rank: number;
+}
+
+const ROLE_OPTIONS: RoleOption[] = [
+  { value: "owner", label: "Owner", description: "Everything, incl. org settings, roles and retention", rank: 5 },
+  { value: "admin", label: "Admin", description: "Manage users and audits; org settings", rank: 4 },
+  { value: "commercial_manager", label: "Commercial Manager", description: "Create audits, upload docs, approve corrections", rank: 3 },
+  { value: "auditor", label: "Auditor", description: "Review extraction, findings, comments, reports", rank: 2 },
+  { value: "viewer", label: "Viewer", description: "Read-only access to audits and reports", rank: 1 },
 ];
 
 const roleLabel = (r: string) => ROLE_OPTIONS.find((o) => o.value === r)?.label ?? r;
-const ROLE_RANK: Record<string, number> = { viewer: 1, auditor: 2, commercial_manager: 3, admin: 4, owner: 5 };
+const ROLE_RANK: Record<string, number> = Object.fromEntries(
+  ROLE_OPTIONS.map((o) => [o.value, o.rank])
+);
+
+const CONTROL_STATES =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:border-accent disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none";
 
 export default function TeamPage() {
   const { user } = useAuth();
@@ -42,6 +54,12 @@ export default function TeamPage() {
   const [role, setRole] = useState("auditor");
   const [inviting, setInviting] = useState(false);
   const [inviteResult, setInviteResult] = useState<{ email: string; temporary_password?: string; note?: string } | null>(null);
+
+  const managerCount = useMemo(
+    () => members.filter((m) => (ROLE_RANK[m.role] ?? 0) >= 4).length,
+    [members]
+  );
+  const selectedRole = ROLE_OPTIONS.find((o) => o.value === role);
 
   const load = async () => {
     setLoading(true);
@@ -101,139 +119,245 @@ export default function TeamPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        <div className="mb-5">
-          <h1 className="text-[22px] font-bold tracking-tight text-ink">Team</h1>
-          <p className="mt-0.5 text-[12px] text-muted">Organization members, roles and access. Authorization is enforced on the backend.</p>
-        </div>
+      <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 sm:py-8">
+        {/* Header — identity left, derived counts right */}
+        <header className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <p className="label">Organization / Access</p>
+            <h1 className="mt-2 text-2xl font-semibold tracking-[-0.045em] text-ink">Team</h1>
+            <p className="mt-2 max-w-[65ch] text-[13px] leading-[1.55] text-muted">
+              Organization members, roles and access. Authorization is enforced on the backend.
+            </p>
+          </div>
+          <dl className="flex shrink-0 items-center gap-6 sm:gap-8" aria-label="Team summary">
+            <div>
+              <dt className="label">Members</dt>
+              <dd className="tabular mt-1.5 text-xl font-semibold leading-none text-ink">{members.length}</dd>
+            </div>
+            <div>
+              <dt className="label">Managers</dt>
+              <dd className="tabular mt-1.5 text-xl font-semibold leading-none text-ink">{managerCount}</dd>
+            </div>
+            <div>
+              <dt className="label">Your role</dt>
+              <dd className="mt-1.5 text-[13px] font-medium leading-none text-ink">{roleLabel(myRole)}</dd>
+            </div>
+          </dl>
+        </header>
 
-        {error && <p className="mb-4 rounded-lg border border-[#eb5757]/30 bg-[#eb5757]/10 px-4 py-2.5 text-[12px] text-[#f0a3a3]">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-6 rounded-md border border-danger/40 bg-danger/10 px-4 py-2.5 text-xs text-danger">
+            {error}
+          </p>
+        )}
 
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">
-          {/* Members table */}
-          <div className="xl:col-span-3">
-            <div className="card overflow-hidden">
-              <div className="border-b border-line px-5 py-4">
-                <h2 className="text-[14px] font-bold text-ink">Members ({members.length})</h2>
+        <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-12">
+          {/* Member roster — primary column */}
+          <section className="card min-w-0 overflow-hidden xl:col-span-8" aria-labelledby="members-heading">
+            <div className="flex items-center justify-between gap-4 border-b border-line px-4 py-3">
+              <div className="min-w-0">
+                <h2 id="members-heading" className="text-[13px] font-medium text-ink">Members</h2>
+                <p className="mt-0.5 truncate text-xs text-muted">
+                  Access scoped to {user?.organization?.name ?? "your organization"}
+                </p>
               </div>
-              {loading ? (
-                <div className="flex justify-center py-14"><Spinner className="h-7 w-7" /></div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[560px]">
-                    <thead className="bg-surface-elevated/[0.03]">
-                      <tr>
-                        <th className="th">Member</th>
-                        <th className="th">Role</th>
-                        <th className="th">Joined</th>
-                        {isAdmin && <th className="th text-right">Actions</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {members.map((m) => {
-                        const initials = m.full_name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-                        const isMe = m.user_id === user?.id;
-                        return (
-                          <tr key={m.id} className="transition hover:bg-white/[0.04]">
-                            <td className="td">
-                              <span className="flex items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[11px] font-bold text-[#a8b1f0]">{initials}</span>
-                                <span className="min-w-0">
-                                  <span className="block truncate text-[13px] font-semibold text-ink">
-                                    {m.full_name}{isMe && <span className="ml-1.5 text-[10px] font-semibold uppercase text-[#8f9ae6]">You</span>}
-                                  </span>
-                                  <span className="block truncate text-[11px] text-muted">{m.email}</span>
-                                </span>
+              <span className="chip tone-neutral tabular">{members.length} total</span>
+            </div>
+
+            {loading ? (
+              <div className="flex justify-center py-16"><Spinner className="h-7 w-7" /></div>
+            ) : members.length === 0 ? (
+              <div className="px-4 py-16 text-center">
+                <p className="text-[13px] font-medium text-ink">No members yet</p>
+                <p className="mt-1 text-xs text-muted">Invite a teammate to start collaborating on examinations.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px]">
+                  <caption className="sr-only">Organization members and their access roles</caption>
+                  <thead className="bg-surface-elevated/40">
+                    <tr>
+                      <th scope="col" className="th">Member</th>
+                      <th scope="col" className="th">Role</th>
+                      <th scope="col" className="th">Joined</th>
+                      {isAdmin && <th scope="col" className="th text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {members.map((m) => {
+                      const initials = m.full_name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+                      const isMe = m.user_id === user?.id;
+                      return (
+                        <tr key={m.id} className="transition-colors duration-150 hover:bg-white/[0.03] motion-reduce:transition-none">
+                          <td className="td">
+                            <span className="flex items-center gap-3">
+                              <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-ink ring-1 ring-inset ring-accent/25">
+                                {initials}
                               </span>
-                            </td>
-                            <td className="td">
-                              {isOwner && !isMe ? (
-                                <select value={m.role} onChange={(e) => changeRole(m, e.target.value)}
-                                  aria-label={`Role for ${m.email}`} className="input h-8 w-44 text-[12px]">
-                                  {ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                                </select>
-                              ) : (
-                                <span className="text-[12px] font-medium text-muted">{roleLabel(m.role)}</span>
+                              <span className="min-w-0">
+                                <span className="flex items-center gap-2">
+                                  <span className="truncate text-[13px] font-medium text-ink">{m.full_name}</span>
+                                  {isMe && <span className="chip tone-accent">You</span>}
+                                </span>
+                                <span className="block truncate text-xs text-muted">{m.email}</span>
+                              </span>
+                            </span>
+                          </td>
+                          <td className="td">
+                            {isOwner && !isMe ? (
+                              <select
+                                id={`role-${m.user_id}`}
+                                name={`role-${m.user_id}`}
+                                value={m.role}
+                                aria-label={`Role for ${m.email}`}
+                                onChange={(e) => changeRole(m, e.target.value)}
+                                className={`input h-8 w-40 text-xs ${CONTROL_STATES}`}
+                              >
+                                {ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                              </select>
+                            ) : (
+                              <span className="chip tone-neutral">{roleLabel(m.role)}</span>
+                            )}
+                          </td>
+                          <td className="td tabular whitespace-nowrap text-xs text-muted">
+                            {m.created_at
+                              ? new Date(m.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })
+                              : "—"}
+                          </td>
+                          {isAdmin && (
+                            <td className="td text-right">
+                              {!isMe && (
+                                <button
+                                  className={`icon-btn ml-auto hover:border-danger/40 hover:bg-danger/10 hover:text-danger active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${CONTROL_STATES}`}
+                                  title="Remove from organization"
+                                  aria-label={`Remove ${m.email}`}
+                                  onClick={() => removeMember(m)}
+                                >
+                                  <Icons.trash width={15} height={15} />
+                                </button>
                               )}
                             </td>
-                            <td className="td whitespace-nowrap text-muted">{m.created_at ? new Date(m.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—"}</td>
-                            {isAdmin && (
-                              <td className="td text-right">
-                                {!isMe && (
-                                  <button className="icon-btn ml-auto" title="Remove from organization" aria-label={`Remove ${m.email}`} onClick={() => removeMember(m)}>
-                                    <Icons.trash width={15} height={15} />
-                                  </button>
-                                )}
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
-            <div className="card mt-4 p-5">
-              <h3 className="text-[13px] font-bold text-ink">Role permissions</h3>
-              <dl className="mt-2 grid grid-cols-1 gap-2 text-[11px] leading-5 text-muted sm:grid-cols-2">
-                {[
-                  ["Owner", "Everything, incl. org settings, roles and retention"],
-                  ["Admin", "Manage users and audits; org settings"],
-                  ["Commercial Manager", "Create audits, upload docs, approve corrections"],
-                  ["Auditor", "Review extraction, findings, comments, reports"],
-                  ["Viewer", "Read-only access to audits and reports"],
-                ].map(([r, d]) => (
-                  <div key={r as string} className="rounded-lg bg-surface-elevated px-3 py-2"><dt className="font-semibold text-ink/80">{r as string}</dt><dd>{d as string}</dd></div>
-                ))}
-              </dl>
-            </div>
-          </div>
-
-          {/* Invite form */}
-          <div className="xl:col-span-2">
+          {/* Invite — secondary column */}
+          <section className="min-w-0 xl:col-span-4" aria-labelledby="invite-heading">
             {isAdmin ? (
-              <form onSubmit={invite} className="card p-6">
-                <h2 className="text-[14px] font-bold text-ink">Invite member</h2>
-                <p className="mt-1 text-[11px] text-muted">New users get an account with a one-time temporary password. Existing TradeLoom users are added directly.</p>
-                <div className="mt-4 space-y-4">
+              <form onSubmit={invite} className="card p-4">
+                <h2 id="invite-heading" className="text-[13px] font-medium text-ink">Invite member</h2>
+                <p className="mt-1.5 max-w-[48ch] text-xs leading-[1.5] text-muted">
+                  New users get an account with a one-time temporary password. Existing TradeLoom users are added directly.
+                </p>
+
+                <div className="mt-5 space-y-4">
                   <div>
                     <label htmlFor="invite-email" className="label mb-1.5 block">Email</label>
-                    <input id="invite-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="input h-10" placeholder="colleague@company.com" />
+                    <input
+                      id="invite-email"
+                      name="email"
+                      type="email"
+                      required
+                      value={email}
+                      aria-label="Invite email"
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={`input h-10 ${CONTROL_STATES}`}
+                      placeholder="colleague@company.com"
+                    />
                   </div>
                   <div>
-                    <label htmlFor="invite-name" className="label mb-1.5 block">Full name <span className="normal-case text-muted">(new users)</span></label>
-                    <input id="invite-name" value={fullName} onChange={(e) => setFullName(e.target.value)} className="input h-10" placeholder="Nusrat Jahan" />
+                    <label htmlFor="invite-name" className="label mb-1.5 block">
+                      Full name <span className="normal-case tracking-normal text-muted">(new users)</span>
+                    </label>
+                    <input
+                      id="invite-name"
+                      name="full_name"
+                      value={fullName}
+                      aria-label="Invitee full name"
+                      onChange={(e) => setFullName(e.target.value)}
+                      className={`input h-10 ${CONTROL_STATES}`}
+                      placeholder="Nusrat Jahan"
+                    />
                   </div>
                   <div>
                     <label htmlFor="invite-role" className="label mb-1.5 block">Role</label>
-                    <select id="invite-role" value={role} onChange={(e) => setRole(e.target.value)} className="input h-10">
-                      {ROLE_OPTIONS.filter((o) => o.value !== "owner" || isOwner).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    <select
+                      id="invite-role"
+                      name="role"
+                      value={role}
+                      aria-label="Invite role"
+                      onChange={(e) => setRole(e.target.value)}
+                      className={`input h-10 ${CONTROL_STATES}`}
+                    >
+                      {ROLE_OPTIONS.filter((o) => o.value !== "owner" || isOwner).map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
                     </select>
+                    {selectedRole && (
+                      <p className="mt-1.5 max-w-[48ch] text-xs leading-[1.5] text-muted">{selectedRole.description}</p>
+                    )}
                   </div>
-                  <button type="submit" disabled={inviting} className="btn-primary h-10 w-full text-[13px]">
+                  <button
+                    type="submit"
+                    disabled={inviting}
+                    className={`btn-primary h-10 w-full text-[13px] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${CONTROL_STATES}`}
+                  >
                     {inviting ? <Spinner className="h-4 w-4 text-white" /> : <><Icons.plus width={16} height={16} /> Send invite</>}
                   </button>
                 </div>
 
                 {inviteResult && (
-                  <div role="status" className="mt-4 rounded-xl border border-[#4cb782]/30 bg-[#4cb782]/10 p-4 text-[12px] leading-6 text-[#7fd3a5]">
-                    <p className="font-bold">Invited {inviteResult.email}</p>
+                  <div role="status" className="mt-5 border-t border-line pt-4 text-xs leading-relaxed">
+                    <p className="font-medium text-ok">Invited {inviteResult.email}</p>
                     {inviteResult.temporary_password && (
-                      <p className="mt-1">Temporary password (shown once):<br /><code className="mt-1 inline-block select-all rounded-md bg-surface-elevated px-2 py-1 font-mono text-[13px] text-[#7fd3a5] ring-1 ring-inset ring-[#4cb782]/30">{inviteResult.temporary_password}</code></p>
+                      <p className="mt-1.5 text-muted">
+                        Temporary password (shown once):
+                        <code className="mt-1.5 block select-all rounded-md bg-surface-elevated px-2 py-1.5 font-mono text-xs text-ok ring-1 ring-inset ring-ok/30">
+                          {inviteResult.temporary_password}
+                        </code>
+                      </p>
                     )}
-                    {inviteResult.note && <p className="mt-1 text-[11px] text-[#7fd3a5]/80">{inviteResult.note}</p>}
+                    {inviteResult.note && <p className="mt-1.5 text-muted">{inviteResult.note}</p>}
                   </div>
                 )}
               </form>
             ) : (
-              <div className="card p-6 text-[12px] leading-6 text-muted">
-                <h2 className="text-[14px] font-bold text-ink">Invitations</h2>
-                <p className="mt-2">Only organization Admins and Owners can invite members or change roles. Contact your admin if you need another teammate added.</p>
+              <div className="card p-4">
+                <h2 id="invite-heading" className="text-[13px] font-medium text-ink">Invitations</h2>
+                <p className="mt-2 max-w-[48ch] text-xs leading-[1.55] text-muted">
+                  Only organization Admins and Owners can invite members or change roles. Contact your admin if you need another teammate added.
+                </p>
               </div>
             )}
-          </div>
+          </section>
+
+          {/* Role reference — full-width hairline grid, least → most access */}
+          <section className="min-w-0 border-t border-line pt-5 xl:col-span-12" aria-labelledby="permissions-heading">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="permissions-heading" className="text-[13px] font-medium text-ink">Role permissions</h2>
+              <p className="text-xs text-muted">Ordered from least to most access</p>
+            </div>
+            <ol className="mt-4 grid grid-cols-1 gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+              {[...ROLE_OPTIONS].reverse().map((o, i) => (
+                <li key={o.value} className="flex gap-3 border-t border-line py-3">
+                  <span className="tabular text-xs font-medium text-muted">{String(i + 1).padStart(2, "0")}</span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-ink">{o.label}</span>
+                      {o.value === myRole && <span className="chip tone-accent">Your role</span>}
+                    </div>
+                    <p className="mt-0.5 max-w-[48ch] text-xs leading-[1.5] text-muted">{o.description}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
         </div>
       </div>
     </AppShell>

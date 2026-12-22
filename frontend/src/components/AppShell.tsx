@@ -16,6 +16,8 @@ const NAV = [
   { href: "/audits", label: "Audits", icon: Icons.audits, hint: "LC examinations" },
   { href: "/documents", label: "Documents", icon: Icons.documents, hint: "Uploaded evidence" },
   { href: "/reports", label: "Reports", icon: Icons.reports, hint: "PDF & JSON outputs" },
+  { href: "/eval-lab", label: "Eval Lab", icon: Icons.sparkles, hint: "AI benchmarks & SFT" },
+  { href: "/notifications", label: "Notifications", icon: Icons.bell, hint: "Email & n8n alerts" },
   { href: "/team", label: "Team", icon: Icons.team, hint: "Roles & invites" },
   { href: "/settings", label: "Settings", icon: Icons.settings, hint: "Org & AI integration" },
   { href: "/docs", label: "Docs & Pitch Deck", icon: Icons.fileText, hint: "YC deck & architecture" },
@@ -101,16 +103,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </ul>
-
-        <div className="mt-6 rounded-md border border-line bg-surface px-3 py-3" data-tour="sidebar-ruleset">
-          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted/80">Ruleset</p>
-          <p className="mt-1.5 text-[11px] font-medium leading-snug text-ink/85">
-            UCP 600 (2007) + ISBP 821 (2013) — MVP subset v1.0.0
-          </p>
-          <p className="mt-2 text-[10px] leading-snug text-muted">
-            AI-assisted findings. Human review is required before any bank presentation.
-          </p>
-        </div>
       </div>
 
       {/* User card */}
