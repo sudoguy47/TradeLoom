@@ -1,0 +1,8 @@
+{
+  "total": 2500,
+  "train": 2000,
+  "validation": 250,
+  "test": 250,
+  "failures": [],
+  "failure_count": 0
+}

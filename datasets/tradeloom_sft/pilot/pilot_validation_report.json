@@ -1,0 +1,102 @@
+{
+  "total_samples": 108,
+  "total_passed": 108,
+  "total_failed": 0,
+  "duplicate_sample_ids": false,
+  "duplicate_user_prompts_count": 0,
+  "duplicate_user_prompts_examples": [],
+  "leakage_errors": [],
+  "files": {
+    "extraction_pilot.jsonl": {
+      "path": "D:\\Linux\\Projects\\TradeLoom-main\\TradeLoom-main\\datasets\\tradeloom_sft\\pilot\\extraction_pilot.jsonl",
+      "count": 28,
+      "passed": 28,
+      "failed": 0,
+      "task_counts": {
+        "extraction": 28
+      },
+      "document_type_counts": {
+        "lc": 4,
+        "commercial_invoice": 4,
+        "packing_list": 4,
+        "bill_of_lading": 4,
+        "certificate_of_origin": 4,
+        "insurance_certificate": 4,
+        "inspection_certificate": 4
+      },
+      "failures": []
+    },
+    "evidence_pilot.jsonl": {
+      "path": "D:\\Linux\\Projects\\TradeLoom-main\\TradeLoom-main\\datasets\\tradeloom_sft\\pilot\\evidence_pilot.jsonl",
+      "count": 24,
+      "passed": 24,
+      "failed": 0,
+      "task_counts": {
+        "evidence": 24
+      },
+      "document_type_counts": {
+        "lc": 4,
+        "commercial_invoice": 4,
+        "packing_list": 4,
+        "bill_of_lading": 3,
+        "certificate_of_origin": 3,
+        "insurance_certificate": 3,
+        "inspection_certificate": 3
+      },
+      "failures": []
+    },
+    "investigation_pilot.jsonl": {
+      "path": "D:\\Linux\\Projects\\TradeLoom-main\\TradeLoom-main\\datasets\\tradeloom_sft\\pilot\\investigation_pilot.jsonl",
+      "count": 24,
+      "passed": 24,
+      "failed": 0,
+      "task_counts": {
+        "investigation": 24
+      },
+      "document_type_counts": {
+        "multi_document": 24
+      },
+      "failures": []
+    },
+    "classification_pilot.jsonl": {
+      "path": "D:\\Linux\\Projects\\TradeLoom-main\\TradeLoom-main\\datasets\\tradeloom_sft\\pilot\\classification_pilot.jsonl",
+      "count": 12,
+      "passed": 12,
+      "failed": 0,
+      "task_counts": {
+        "classification": 12
+      },
+      "document_type_counts": {
+        "lc": 2,
+        "commercial_invoice": 2,
+        "packing_list": 1,
+        "bill_of_lading": 1,
+        "certificate_of_origin": 1,
+        "insurance_certificate": 1,
+        "inspection_certificate": 1,
+        "other": 3
+      },
+      "failures": []
+    },
+    "uncertainty_pilot.jsonl": {
+      "path": "D:\\Linux\\Projects\\TradeLoom-main\\TradeLoom-main\\datasets\\tradeloom_sft\\pilot\\uncertainty_pilot.jsonl",
+      "count": 20,
+      "passed": 20,
+      "failed": 0,
+      "task_counts": {
+        "uncertainty": 20
+      },
+      "document_type_counts": {
+        "lc": 1,
+        "insurance_certificate": 2,
+        "commercial_invoice": 7,
+        "multi_document": 4,
+        "other": 4,
+        "bill_of_lading": 2
+      },
+      "failures": []
+    }
+  },
+  "generated_at": "2026-12-13T20:16:12.078307+00:00",
+  "mode": "pilot"
+}

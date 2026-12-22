@@ -1,0 +1,2630 @@
+{
+  "schema_version": "1.0.0",
+  "source_of_truth": "backend/app/services/document_ai/schemas + evidence.py + discrepancy_ai/schemas.py + models.py",
+  "supported_document_types": [
+    "lc",
+    "commercial_invoice",
+    "packing_list",
+    "bill_of_lading",
+    "certificate_of_origin",
+    "insurance_certificate",
+    "inspection_certificate",
+    "other"
+  ],
+  "document_type_labels": {
+    "lc": "Letter of Credit",
+    "commercial_invoice": "Commercial Invoice",
+    "packing_list": "Packing List",
+    "bill_of_lading": "Bill of Lading",
+    "certificate_of_origin": "Certificate of Origin",
+    "insurance_certificate": "Insurance Certificate",
+    "inspection_certificate": "Inspection Certificate",
+    "other": "Other"
+  },
+  "tasks": {
+    "extraction": {
+      "description": "Dataset A: Extract structured fields matching the document's canonical Pydantic schema.",
+      "document_schemas": {
+        "lc": {
+          "title": "Letter of Credit (SWIFT MT700)",
+          "description": "Standard documentary credit issuance specifying payment terms, parties, tolerances, and presentation conditions.",
+          "fields": [
+            "lc_number",
+            "issue_date",
+            "expiry_date",
+            "expiry_place",
+            "currency",
+            "amount",
+            "tolerance",
+            "tolerance_plus",
+            "tolerance_minus",
+            "quantity",
+            "applicant",
+            "beneficiary",
+            "issuing_bank",
+            "advising_bank",
+            "port_of_loading",
+            "port_of_discharge",
+            "latest_shipment_date",
+            "partial_shipments",
+            "transhipment",
+            "incoterms",
+            "goods_description",
+            "required_documents",
+            "documents_required",
+            "additional_conditions",
+            "country_of_origin",
+            "insurance_conditions"
+          ],
+          "json_schema": {
+            "properties": {
+              "lc_number": {
+                "default": "",
+                "description": ":20: Documentary Credit Number",
+                "title": "Lc Number",
+                "type": "string"
+              },
+              "issue_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":31C: Date of Issue (YYYY-MM-DD)",
+                "title": "Issue Date"
+              },
+              "expiry_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":31D: Expiry Date (YYYY-MM-DD)",
+                "title": "Expiry Date"
+              },
+              "expiry_place": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":31D: Expiry Place",
+                "title": "Expiry Place"
+              },
+              "currency": {
+                "default": "",
+                "description": ":32B: Currency Code",
+                "title": "Currency",
+                "type": "string"
+              },
+              "amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":32B: Amount",
+                "title": "Amount"
+              },
+              "tolerance": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":39A: Tolerance wording / percentage",
+                "title": "Tolerance"
+              },
+              "tolerance_plus": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":39A: Tolerance plus %",
+                "title": "Tolerance Plus"
+              },
+              "tolerance_minus": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":39A: Tolerance minus %",
+                "title": "Tolerance Minus"
+              },
+              "quantity": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Stipulated goods quantity",
+                "title": "Quantity"
+              },
+              "applicant": {
+                "default": "",
+                "description": ":50: Applicant Name and Address",
+                "title": "Applicant",
+                "type": "string"
+              },
+              "beneficiary": {
+                "default": "",
+                "description": ":59: Beneficiary Name and Address",
+                "title": "Beneficiary",
+                "type": "string"
+              },
+              "issuing_bank": {
+                "default": "",
+                "description": ":51A/52A: Issuing Bank",
+                "title": "Issuing Bank",
+                "type": "string"
+              },
+              "advising_bank": {
+                "default": "",
+                "description": ":57A: Advising Bank",
+                "title": "Advising Bank",
+                "type": "string"
+              },
+              "port_of_loading": {
+                "default": "",
+                "description": ":44E: Port of Loading / Airport of Departure",
+                "title": "Port Of Loading",
+                "type": "string"
+              },
+              "port_of_discharge": {
+                "default": "",
+                "description": ":44F: Port of Discharge / Destination",
+                "title": "Port Of Discharge",
+                "type": "string"
+              },
+              "latest_shipment_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":44C: Latest Date of Shipment (YYYY-MM-DD)",
+                "title": "Latest Shipment Date"
+              },
+              "partial_shipments": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":43P: Partial Shipments (ALLOWED/NOT ALLOWED)",
+                "title": "Partial Shipments"
+              },
+              "transhipment": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": ":43T: Transhipment (ALLOWED/NOT ALLOWED)",
+                "title": "Transhipment"
+              },
+              "incoterms": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Trade terms / Incoterms",
+                "title": "Incoterms"
+              },
+              "goods_description": {
+                "default": "",
+                "description": ":45A: Description of Goods and/or Services",
+                "title": "Goods Description",
+                "type": "string"
+              },
+              "required_documents": {
+                "default": "",
+                "description": ":46A: Documents Required",
+                "title": "Required Documents",
+                "type": "string"
+              },
+              "documents_required": {
+                "default": "",
+                "description": "Alias for :46A: Documents Required",
+                "title": "Documents Required",
+                "type": "string"
+              },
+              "additional_conditions": {
+                "default": "",
+                "description": ":47A: Additional Conditions",
+                "title": "Additional Conditions",
+                "type": "string"
+              },
+              "country_of_origin": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Stipulated Country of Origin",
+                "title": "Country Of Origin"
+              },
+              "insurance_conditions": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Stipulated Insurance Conditions",
+                "title": "Insurance Conditions"
+              }
+            },
+            "title": "LCSchema",
+            "type": "object"
+          }
+        },
+        "commercial_invoice": {
+          "title": "Commercial Invoice",
+          "description": "Seller's accounting document detailing goods description, quantities, unit prices, trade terms, and total payable.",
+          "fields": [
+            "invoice_number",
+            "invoice_date",
+            "exporter",
+            "buyer",
+            "lc_reference",
+            "po_reference",
+            "country_of_origin",
+            "incoterms",
+            "currency",
+            "goods_description",
+            "quantity",
+            "unit_price",
+            "total_amount",
+            "subtotal",
+            "freight",
+            "insurance",
+            "discount",
+            "tax",
+            "total_quantity",
+            "quantity_unit",
+            "gross_weight",
+            "net_weight",
+            "line_items"
+          ],
+          "json_schema": {
+            "$defs": {
+              "InvoiceLineItem": {
+                "properties": {
+                  "item_number": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Item Number"
+                  },
+                  "description": {
+                    "default": "",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "hs_code": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Hs Code"
+                  },
+                  "quantity": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Quantity"
+                  },
+                  "unit": {
+                    "default": "PCS",
+                    "title": "Unit",
+                    "type": "string"
+                  },
+                  "unit_price": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Unit Price"
+                  },
+                  "total_amount": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Total Amount"
+                  }
+                },
+                "title": "InvoiceLineItem",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "invoice_number": {
+                "default": "",
+                "description": "Invoice Number",
+                "title": "Invoice Number",
+                "type": "string"
+              },
+              "invoice_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Invoice Date (YYYY-MM-DD)",
+                "title": "Invoice Date"
+              },
+              "exporter": {
+                "default": "",
+                "description": "Exporter / Beneficiary / Seller",
+                "title": "Exporter",
+                "type": "string"
+              },
+              "buyer": {
+                "default": "",
+                "description": "Buyer / Applicant / Consignee",
+                "title": "Buyer",
+                "type": "string"
+              },
+              "lc_reference": {
+                "default": "",
+                "description": "Letter of Credit Reference Number",
+                "title": "Lc Reference",
+                "type": "string"
+              },
+              "po_reference": {
+                "default": "",
+                "description": "Purchase Order Reference",
+                "title": "Po Reference",
+                "type": "string"
+              },
+              "country_of_origin": {
+                "default": "",
+                "description": "Country of Origin",
+                "title": "Country Of Origin",
+                "type": "string"
+              },
+              "incoterms": {
+                "default": "",
+                "description": "Incoterms (e.g. FOB, CIF, CFR)",
+                "title": "Incoterms",
+                "type": "string"
+              },
+              "currency": {
+                "default": "",
+                "description": "Currency Code (ISO 4217)",
+                "title": "Currency",
+                "type": "string"
+              },
+              "goods_description": {
+                "default": "",
+                "description": "Description of Goods",
+                "title": "Goods Description",
+                "type": "string"
+              },
+              "quantity": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Total quantity with unit",
+                "title": "Quantity"
+              },
+              "unit_price": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Unit price",
+                "title": "Unit Price"
+              },
+              "total_amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Invoice Total Amount",
+                "title": "Total Amount"
+              },
+              "subtotal": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Subtotal before taxes/freight",
+                "title": "Subtotal"
+              },
+              "freight": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Freight charges",
+                "title": "Freight"
+              },
+              "insurance": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Insurance charges",
+                "title": "Insurance"
+              },
+              "discount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Discount amount",
+                "title": "Discount"
+              },
+              "tax": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Tax amount",
+                "title": "Tax"
+              },
+              "total_quantity": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Total numeric quantity of goods",
+                "title": "Total Quantity"
+              },
+              "quantity_unit": {
+                "default": "",
+                "description": "Unit of measurement",
+                "title": "Quantity Unit",
+                "type": "string"
+              },
+              "gross_weight": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Gross weight",
+                "title": "Gross Weight"
+              },
+              "net_weight": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Net weight",
+                "title": "Net Weight"
+              },
+              "line_items": {
+                "items": {
+                  "$ref": "#/$defs/InvoiceLineItem"
+                },
+                "title": "Line Items",
+                "type": "array"
+              }
+            },
+            "title": "InvoiceSchema",
+            "type": "object"
+          }
+        },
+        "packing_list": {
+          "title": "Packing List",
+          "description": "Shipping package specification detailing cartons, gross/net weight, and shipping marks.",
+          "fields": [
+            "packing_list_number",
+            "packing_list_date",
+            "exporter",
+            "buyer",
+            "lc_reference",
+            "invoice_reference",
+            "goods_description",
+            "total_packages",
+            "total_cartons",
+            "total_quantity",
+            "quantity_unit",
+            "gross_weight",
+            "net_weight",
+            "measurement",
+            "marks_and_numbers",
+            "container_numbers",
+            "seal_numbers",
+            "items"
+          ],
+          "json_schema": {
+            "$defs": {
+              "PackingItem": {
+                "properties": {
+                  "package_number": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Package Number"
+                  },
+                  "description": {
+                    "default": "",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Quantity"
+                  },
+                  "unit": {
+                    "default": "PCS",
+                    "title": "Unit",
+                    "type": "string"
+                  },
+                  "carton_count": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Carton Count"
+                  },
+                  "gross_weight": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Gross Weight"
+                  },
+                  "net_weight": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Net Weight"
+                  },
+                  "measurement": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Measurement"
+                  }
+                },
+                "title": "PackingItem",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "packing_list_number": {
+                "default": "",
+                "description": "Packing List Reference Number",
+                "title": "Packing List Number",
+                "type": "string"
+              },
+              "packing_list_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Date of Issue (YYYY-MM-DD)",
+                "title": "Packing List Date"
+              },
+              "exporter": {
+                "default": "",
+                "description": "Exporter / Shipper",
+                "title": "Exporter",
+                "type": "string"
+              },
+              "buyer": {
+                "default": "",
+                "description": "Buyer / Consignee",
+                "title": "Buyer",
+                "type": "string"
+              },
+              "lc_reference": {
+                "default": "",
+                "description": "LC Reference",
+                "title": "Lc Reference",
+                "type": "string"
+              },
+              "invoice_reference": {
+                "default": "",
+                "description": "Associated Invoice Reference",
+                "title": "Invoice Reference",
+                "type": "string"
+              },
+              "goods_description": {
+                "default": "",
+                "description": "Description of Goods",
+                "title": "Goods Description",
+                "type": "string"
+              },
+              "total_packages": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Total packages count",
+                "title": "Total Packages"
+              },
+              "total_cartons": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Total cartons count",
+                "title": "Total Cartons"
+              },
+              "total_quantity": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Total goods quantity (with unit)",
+                "title": "Total Quantity"
+              },
+              "quantity_unit": {
+                "default": "",
+                "description": "Unit",
+                "title": "Quantity Unit",
+                "type": "string"
+              },
+              "gross_weight": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Total Gross Weight (e.g. 5250.00 KGS)",
+                "title": "Gross Weight"
+              },
+              "net_weight": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Total Net Weight (e.g. 4980.00 KGS)",
+                "title": "Net Weight"
+              },
+              "measurement": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Total Volume / Measurement (e.g. 12.6 CBM)",
+                "title": "Measurement"
+              },
+              "marks_and_numbers": {
+                "default": "",
+                "description": "Shipping Marks & Numbers",
+                "title": "Marks And Numbers",
+                "type": "string"
+              },
+              "container_numbers": {
+                "description": "Container Numbers",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Container Numbers",
+                "type": "array"
+              },
+              "seal_numbers": {
+                "description": "Seal Numbers",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Seal Numbers",
+                "type": "array"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/PackingItem"
+                },
+                "title": "Items",
+                "type": "array"
+              }
+            },
+            "title": "PackingListSchema",
+            "type": "object"
+          }
+        },
+        "bill_of_lading": {
+          "title": "Bill of Lading",
+          "description": "Marine / multimodal transport document with on-board notation, carrier signature, and clean clausing.",
+          "fields": [
+            "bl_number",
+            "lc_reference",
+            "shipper",
+            "consignee",
+            "notify_party",
+            "carrier",
+            "vessel",
+            "voyage_number",
+            "port_of_loading",
+            "port_of_discharge",
+            "place_of_receipt",
+            "place_of_delivery",
+            "shipped_on_board_date",
+            "freight_terms",
+            "number_of_originals",
+            "clean_on_board_status",
+            "is_clean_on_board",
+            "clauses",
+            "total_packages",
+            "gross_weight",
+            "measurement",
+            "container_numbers",
+            "seal_numbers",
+            "marks_and_numbers",
+            "goods_description"
+          ],
+          "json_schema": {
+            "properties": {
+              "bl_number": {
+                "default": "",
+                "description": "Bill of Lading Number",
+                "title": "Bl Number",
+                "type": "string"
+              },
+              "lc_reference": {
+                "default": "",
+                "description": "Letter of Credit Reference",
+                "title": "Lc Reference",
+                "type": "string"
+              },
+              "shipper": {
+                "default": "",
+                "description": "Shipper / Consignor",
+                "title": "Shipper",
+                "type": "string"
+              },
+              "consignee": {
+                "default": "",
+                "description": "Consignee (e.g. TO ORDER OF...)",
+                "title": "Consignee",
+                "type": "string"
+              },
+              "notify_party": {
+                "default": "",
+                "description": "Notify Party",
+                "title": "Notify Party",
+                "type": "string"
+              },
+              "carrier": {
+                "default": "",
+                "description": "Carrier / Shipping Line Name",
+                "title": "Carrier",
+                "type": "string"
+              },
+              "vessel": {
+                "default": "",
+                "description": "Vessel Name",
+                "title": "Vessel",
+                "type": "string"
+              },
+              "voyage_number": {
+                "default": "",
+                "description": "Voyage Number",
+                "title": "Voyage Number",
+                "type": "string"
+              },
+              "port_of_loading": {
+                "default": "",
+                "description": "Port of Loading",
+                "title": "Port Of Loading",
+                "type": "string"
+              },
+              "port_of_discharge": {
+                "default": "",
+                "description": "Port of Discharge",
+                "title": "Port Of Discharge",
+                "type": "string"
+              },
+              "place_of_receipt": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Place of Receipt",
+                "title": "Place Of Receipt"
+              },
+              "place_of_delivery": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Place of Delivery",
+                "title": "Place Of Delivery"
+              },
+              "shipped_on_board_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Shipped on Board Date (YYYY-MM-DD)",
+                "title": "Shipped On Board Date"
+              },
+              "freight_terms": {
+                "default": "",
+                "description": "Freight Prepaid or Freight Collect",
+                "title": "Freight Terms",
+                "type": "string"
+              },
+              "number_of_originals": {
+                "default": "",
+                "description": "Number of Original B/Ls Issued",
+                "title": "Number Of Originals",
+                "type": "string"
+              },
+              "clean_on_board_status": {
+                "default": "",
+                "description": "CLEAN or CLAUSED",
+                "title": "Clean On Board Status",
+                "type": "string"
+              },
+              "is_clean_on_board": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "True if Clean on Board, False if claused",
+                "title": "Is Clean On Board"
+              },
+              "clauses": {
+                "description": "Any claused or restrictive notations",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Clauses",
+                "type": "array"
+              },
+              "total_packages": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Packages / Cartons count",
+                "title": "Total Packages"
+              },
+              "gross_weight": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Gross Weight",
+                "title": "Gross Weight"
+              },
+              "measurement": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Volume / Measurement",
+                "title": "Measurement"
+              },
+              "container_numbers": {
+                "description": "Container Numbers",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Container Numbers",
+                "type": "array"
+              },
+              "seal_numbers": {
+                "description": "Seal Numbers",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Seal Numbers",
+                "type": "array"
+              },
+              "marks_and_numbers": {
+                "default": "",
+                "description": "Marks and Numbers",
+                "title": "Marks And Numbers",
+                "type": "string"
+              },
+              "goods_description": {
+                "default": "",
+                "description": "Description of Goods on B/L",
+                "title": "Goods Description",
+                "type": "string"
+              }
+            },
+            "title": "BillOfLadingSchema",
+            "type": "object"
+          }
+        },
+        "certificate_of_origin": {
+          "title": "Certificate of Origin",
+          "description": "Document certifying the country in which the goods were manufactured or produced.",
+          "fields": [
+            "certificate_number",
+            "lc_reference",
+            "exporter",
+            "consignee",
+            "country_of_origin",
+            "country_of_destination",
+            "issuing_authority",
+            "issue_date",
+            "goods_description",
+            "quantity",
+            "gross_weight",
+            "marks_and_numbers",
+            "hs_codes",
+            "origin_criteria",
+            "is_certified"
+          ],
+          "json_schema": {
+            "properties": {
+              "certificate_number": {
+                "default": "",
+                "description": "Certificate of Origin Number",
+                "title": "Certificate Number",
+                "type": "string"
+              },
+              "lc_reference": {
+                "default": "",
+                "description": "Letter of Credit Reference",
+                "title": "Lc Reference",
+                "type": "string"
+              },
+              "exporter": {
+                "default": "",
+                "description": "Exporter / Consignor",
+                "title": "Exporter",
+                "type": "string"
+              },
+              "consignee": {
+                "default": "",
+                "description": "Consignee",
+                "title": "Consignee",
+                "type": "string"
+              },
+              "country_of_origin": {
+                "default": "",
+                "description": "Country of Origin",
+                "title": "Country Of Origin",
+                "type": "string"
+              },
+              "country_of_destination": {
+                "default": "",
+                "description": "Country of Destination",
+                "title": "Country Of Destination",
+                "type": "string"
+              },
+              "issuing_authority": {
+                "default": "",
+                "description": "Issuing Authority / Chamber of Commerce",
+                "title": "Issuing Authority",
+                "type": "string"
+              },
+              "issue_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Date of Issue (YYYY-MM-DD)",
+                "title": "Issue Date"
+              },
+              "goods_description": {
+                "default": "",
+                "description": "Goods Description",
+                "title": "Goods Description",
+                "type": "string"
+              },
+              "quantity": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Quantity",
+                "title": "Quantity"
+              },
+              "gross_weight": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Gross Weight",
+                "title": "Gross Weight"
+              },
+              "marks_and_numbers": {
+                "default": "",
+                "description": "Marks and Numbers",
+                "title": "Marks And Numbers",
+                "type": "string"
+              },
+              "hs_codes": {
+                "description": "Harmonized System Codes",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Hs Codes",
+                "type": "array"
+              },
+              "origin_criteria": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Origin Criteria / Wholly Obtained",
+                "title": "Origin Criteria"
+              },
+              "is_certified": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Signature/Chamber seal present",
+                "title": "Is Certified"
+              }
+            },
+            "title": "CertificateOfOriginSchema",
+            "type": "object"
+          }
+        },
+        "insurance_certificate": {
+          "title": "Insurance Certificate",
+          "description": "Marine cargo insurance policy / certificate certifying coverage percentage and effective risk date.",
+          "fields": [
+            "policy_number",
+            "lc_reference",
+            "insurance_company",
+            "insured_party",
+            "beneficiary",
+            "currency",
+            "insured_amount",
+            "coverage_percentage",
+            "coverage_type",
+            "institute_cargo_clauses",
+            "effective_date",
+            "expiry_date",
+            "claims_payable_location",
+            "shipment_details"
+          ],
+          "json_schema": {
+            "properties": {
+              "policy_number": {
+                "default": "",
+                "description": "Insurance Policy / Certificate Number",
+                "title": "Policy Number",
+                "type": "string"
+              },
+              "lc_reference": {
+                "default": "",
+                "description": "Letter of Credit Reference",
+                "title": "Lc Reference",
+                "type": "string"
+              },
+              "insurance_company": {
+                "default": "",
+                "description": "Underwriter / Insurance Company",
+                "title": "Insurance Company",
+                "type": "string"
+              },
+              "insured_party": {
+                "default": "",
+                "description": "Insured Party / Assured",
+                "title": "Insured Party",
+                "type": "string"
+              },
+              "beneficiary": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Loss Payee / Beneficiary",
+                "title": "Beneficiary"
+              },
+              "currency": {
+                "default": "",
+                "description": "Currency of Insurance (ISO 4217)",
+                "title": "Currency",
+                "type": "string"
+              },
+              "insured_amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Total Insured Amount",
+                "title": "Insured Amount"
+              },
+              "coverage_percentage": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Coverage percentage (e.g. 110%)",
+                "title": "Coverage Percentage"
+              },
+              "coverage_type": {
+                "default": "",
+                "description": "Coverage Type / Institute Cargo Clauses (A/B/C)",
+                "title": "Coverage Type",
+                "type": "string"
+              },
+              "institute_cargo_clauses": {
+                "description": "Clauses included, e.g. ICC(A), War, Strikes",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Institute Cargo Clauses",
+                "type": "array"
+              },
+              "effective_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Effective Date of Coverage (YYYY-MM-DD)",
+                "title": "Effective Date"
+              },
+              "expiry_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Expiry Date",
+                "title": "Expiry Date"
+              },
+              "claims_payable_location": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Place where claims are payable",
+                "title": "Claims Payable Location"
+              },
+              "shipment_details": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vessel / Voyage / Route",
+                "title": "Shipment Details"
+              }
+            },
+            "title": "InsuranceCertificateSchema",
+            "type": "object"
+          }
+        },
+        "inspection_certificate": {
+          "title": "Inspection Certificate",
+          "description": "Pre-shipment inspection verification certifying quality, quantity, and statutory conformity.",
+          "fields": [
+            "certificate_number",
+            "lc_reference",
+            "inspection_agency",
+            "inspector_name",
+            "inspection_date",
+            "inspection_location",
+            "goods_inspected",
+            "quantity_inspected",
+            "quality_result",
+            "conformity_statement",
+            "is_approved"
+          ],
+          "json_schema": {
+            "properties": {
+              "certificate_number": {
+                "default": "",
+                "description": "Certificate Number",
+                "title": "Certificate Number",
+                "type": "string"
+              },
+              "lc_reference": {
+                "default": "",
+                "description": "Letter of Credit Reference",
+                "title": "Lc Reference",
+                "type": "string"
+              },
+              "inspection_agency": {
+                "default": "",
+                "description": "Inspection Company / Agency (e.g. SGS, Bureau Veritas)",
+                "title": "Inspection Agency",
+                "type": "string"
+              },
+              "inspector_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Inspector Name",
+                "title": "Inspector Name"
+              },
+              "inspection_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Date of Inspection (YYYY-MM-DD)",
+                "title": "Inspection Date"
+              },
+              "inspection_location": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Place of Inspection",
+                "title": "Inspection Location"
+              },
+              "goods_inspected": {
+                "default": "",
+                "description": "Description of Goods Inspected",
+                "title": "Goods Inspected",
+                "type": "string"
+              },
+              "quantity_inspected": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Inspected Quantity",
+                "title": "Quantity Inspected"
+              },
+              "quality_result": {
+                "default": "",
+                "description": "Quality Inspection Result",
+                "title": "Quality Result",
+                "type": "string"
+              },
+              "conformity_statement": {
+                "default": "",
+                "description": "Statement confirming conformity with LC/Contract specifications",
+                "title": "Conformity Statement",
+                "type": "string"
+              },
+              "is_approved": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "True if certified/approved without adverse notation",
+                "title": "Is Approved"
+              }
+            },
+            "title": "InspectionCertificateSchema",
+            "type": "object"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "description": "Dataset B: Ground extracted values to verbatim evidence_text, 1-indexed page_number, and non-fabricated bounding_box.",
+      "output_schema": {
+        "$defs": {
+          "GroundedFieldOutput": {
+            "description": "Canonical output item for Task B (Evidence Grounding), aligned with PersistedExtractedFieldSchema.",
+            "properties": {
+              "field_name": {
+                "description": "Canonical field name from the target document Pydantic schema",
+                "title": "Field Name",
+                "type": "string"
+              },
+              "original_value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Verbatim extracted value or null if absent/unreadable",
+                "title": "Original Value"
+              },
+              "normalized_value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Normalized representation per TradeLoom normalization rules",
+                "title": "Normalized Value"
+              },
+              "evidence_text": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Exact verbatim excerpt from the supplied page text (<=500 chars)",
+                "title": "Evidence Text"
+              },
+              "page_number": {
+                "anyOf": [
+                  {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "1-indexed page number from supplied input, or null if absent",
+                "title": "Page Number"
+              },
+              "bounding_box": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "[x0, y0, x1, y1] copied from supplied spatial blocks if available, else null",
+                "title": "Bounding Box"
+              },
+              "validation_status": {
+                "description": "Evidence verification status per TradeLoom evidence.py",
+                "enum": [
+                  "verified",
+                  "needs_review",
+                  "unverified"
+                ],
+                "title": "Validation Status",
+                "type": "string"
+              },
+              "confidence": {
+                "anyOf": [
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Diagnostic confidence 0.0-1.0 or null",
+                "title": "Confidence"
+              },
+              "uncertainty_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Explicit reason when needs_review or unverified",
+                "title": "Uncertainty Reason"
+              }
+            },
+            "required": [
+              "field_name",
+              "validation_status"
+            ],
+            "title": "GroundedFieldOutput",
+            "type": "object"
+          }
+        },
+        "description": "Canonical Task B assistant JSON payload.",
+        "properties": {
+          "document_type": {
+            "title": "Document Type",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/$defs/GroundedFieldOutput"
+            },
+            "title": "Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_type",
+          "fields"
+        ],
+        "title": "EvidenceGroundingOutput",
+        "type": "object"
+      },
+      "backend_reference_schemas": {
+        "ExtractedFieldResult": {
+          "properties": {
+            "field": {
+              "title": "Field",
+              "type": "string"
+            },
+            "raw_value": {
+              "title": "Raw Value",
+              "type": "string"
+            },
+            "normalized_value": {
+              "default": null,
+              "title": "Normalized Value"
+            },
+            "confidence": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Confidence"
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 1,
+              "title": "Page"
+            },
+            "evidence_text": {
+              "default": "",
+              "title": "Evidence Text",
+              "type": "string"
+            },
+            "bbox": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Bbox"
+            },
+            "extraction_method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "heuristic",
+              "title": "Extraction Method"
+            },
+            "is_valid": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": true,
+              "title": "Is Valid"
+            },
+            "validation_status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Validation Status"
+            },
+            "discrepancy_notes": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Discrepancy Notes"
+            },
+            "disagreement_notes": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Disagreement Notes"
+            }
+          },
+          "required": [
+            "field",
+            "raw_value"
+          ],
+          "title": "ExtractedFieldResult",
+          "type": "object"
+        },
+        "PersistedExtractedFieldSchema": {
+          "description": "Pydantic schema reflecting persisted ExtractedField provenance records.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "document_id": {
+              "title": "Document Id",
+              "type": "string"
+            },
+            "extraction_run_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Extraction Run Id"
+            },
+            "field_name": {
+              "title": "Field Name",
+              "type": "string"
+            },
+            "original_value": {
+              "default": "",
+              "title": "Original Value",
+              "type": "string"
+            },
+            "normalized_value": {
+              "default": "",
+              "title": "Normalized Value",
+              "type": "string"
+            },
+            "page_number": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Page Number"
+            },
+            "evidence_text": {
+              "default": "",
+              "title": "Evidence Text",
+              "type": "string"
+            },
+            "bounding_box": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Bounding Box"
+            },
+            "extraction_method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Extraction Method"
+            },
+            "confidence": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Confidence"
+            },
+            "is_valid": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Is Valid"
+            },
+            "validation_status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Validation Status"
+            },
+            "verification_status": {
+              "default": "pending",
+              "title": "Verification Status",
+              "type": "string"
+            },
+            "disagreement_notes": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Disagreement Notes"
+            },
+            "created_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Created At"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "id",
+            "document_id",
+            "field_name"
+          ],
+          "title": "PersistedExtractedFieldSchema",
+          "type": "object"
+        },
+        "EvidenceValidationResult": {
+          "description": "Structured result of verifying an extracted field against source document pages.",
+          "properties": {
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "match_type": {
+              "title": "Match Type",
+              "type": "string"
+            },
+            "matched_page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Matched Page"
+            },
+            "matched_bbox": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Matched Bbox"
+            },
+            "matched_evidence_text": {
+              "default": "",
+              "title": "Matched Evidence Text",
+              "type": "string"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Reason"
+            },
+            "page_valid": {
+              "default": false,
+              "title": "Page Valid",
+              "type": "boolean"
+            },
+            "bbox_valid": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Bbox Valid"
+            }
+          },
+          "required": [
+            "status",
+            "match_type"
+          ],
+          "title": "EvidenceValidationResult",
+          "type": "object"
+        }
+      }
+    },
+    "investigation": {
+      "description": "Dataset C: Explain deterministic Finding using verified cross-document evidence and ICC UCP 600 / ISBP 821 citations.",
+      "output_schema": {
+        "$defs": {
+          "EvidenceItem": {
+            "description": "Specific piece of cross-document evidence cited in the investigation.",
+            "properties": {
+              "document_id": {
+                "description": "Database ID of the source document",
+                "title": "Document Id",
+                "type": "string"
+              },
+              "filename": {
+                "description": "Original filename of the source document",
+                "title": "Filename",
+                "type": "string"
+              },
+              "page": {
+                "default": 1,
+                "description": "Physical page number where the evidence appears",
+                "minimum": 1,
+                "title": "Page",
+                "type": "integer"
+              },
+              "field": {
+                "description": "Extracted field name (e.g., 'total_amount', 'port_of_loading')",
+                "title": "Field",
+                "type": "string"
+              },
+              "value": {
+                "description": "Observed raw or normalized value",
+                "title": "Value",
+                "type": "string"
+              },
+              "evidence_text": {
+                "description": "Exact textual excerpt from the document establishing this value",
+                "title": "Evidence Text",
+                "type": "string"
+              },
+              "is_verified": {
+                "default": false,
+                "description": "True only after verified against database extracted fields",
+                "title": "Is Verified",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "document_id",
+              "filename",
+              "field",
+              "value",
+              "evidence_text"
+            ],
+            "title": "EvidenceItem",
+            "type": "object"
+          },
+          "RegulatoryReference": {
+            "description": "Governing ICC trade finance statutory rule (UCP 600 or ISBP 821).",
+            "properties": {
+              "regulation": {
+                "description": "Governing regulatory framework ('UCP 600' or 'ISBP 821')",
+                "title": "Regulation",
+                "type": "string"
+              },
+              "article": {
+                "description": "Article or paragraph number (e.g., 'Article 14', 'Paragraph L2')",
+                "title": "Article",
+                "type": "string"
+              },
+              "title": {
+                "description": "Official title of the regulatory provision",
+                "title": "Title",
+                "type": "string"
+              },
+              "citation_text": {
+                "description": "Verbatim statutory text retrieved from verified compliance corpus",
+                "title": "Citation Text",
+                "type": "string"
+              },
+              "chunk_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Provenance ID of the retrieved regulatory corpus chunk",
+                "title": "Chunk Id"
+              },
+              "relevance_score": {
+                "anyOf": [
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Relevance score from RAG retrieval",
+                "title": "Relevance Score"
+              },
+              "is_verified": {
+                "default": false,
+                "description": "True only after verified against ICC regulatory corpus",
+                "title": "Is Verified",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "regulation",
+              "article",
+              "title",
+              "citation_text"
+            ],
+            "title": "RegulatoryReference",
+            "type": "object"
+          }
+        },
+        "description": "Structured, verified AI discrepancy investigation analysis.\n\nNotice: AI-generated confidence_score reflects diagnostic certainty only,\nand must never be interpreted as an override of deterministic compliance decisions.",
+        "properties": {
+          "discrepancy_id": {
+            "description": "ID of the Finding being investigated",
+            "title": "Discrepancy Id",
+            "type": "string"
+          },
+          "discrepancy_type": {
+            "description": "Category of the discrepancy (e.g., 'amount', 'date', 'port', 'description_of_goods')",
+            "title": "Discrepancy Type",
+            "type": "string"
+          },
+          "severity": {
+            "description": "Deterministic severity of the discrepancy: 'critical', 'high', 'medium', 'low', 'informational'",
+            "title": "Severity",
+            "type": "string"
+          },
+          "explanation": {
+            "description": "Grounded, plain-language explanation of why this discrepancy occurred based on evidence",
+            "title": "Explanation",
+            "type": "string"
+          },
+          "affected_documents": {
+            "description": "List of filenames or document identifiers involved in this discrepancy",
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Documents",
+            "type": "array"
+          },
+          "affected_fields": {
+            "description": "List of specific field names where mismatch or inconsistency was identified",
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Fields",
+            "type": "array"
+          },
+          "evidence": {
+            "description": "Grounding evidence items supporting the explanation",
+            "items": {
+              "$ref": "#/$defs/EvidenceItem"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "relevant_reference": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RegulatoryReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Verified UCP 600 or ISBP 821 statutory rule"
+          },
+          "suggested_review_action": {
+            "description": "Actionable recommendation for human document checker or compliance officer",
+            "title": "Suggested Review Action",
+            "type": "string"
+          },
+          "uncertainty_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Explicit statement of any missing, partial, or ambiguous evidence.",
+            "title": "Uncertainty Notes"
+          },
+          "confidence_score": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "AI diagnostic analysis confidence score (0.0 to 1.0) or null if unavailable.",
+            "title": "Confidence Score"
+          },
+          "is_conclusive": {
+            "default": false,
+            "description": "False if evidence is missing, conflicting, or unverified; True only when fully supported",
+            "title": "Is Conclusive",
+            "type": "boolean"
+          },
+          "confidence_explanation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Explainable breakdown separating model, extraction, verification, and deterministic rule certainty.",
+            "title": "Confidence Explanation"
+          }
+        },
+        "required": [
+          "discrepancy_id",
+          "discrepancy_type",
+          "severity",
+          "explanation",
+          "affected_documents",
+          "affected_fields",
+          "suggested_review_action"
+        ],
+        "title": "DiscrepancyInvestigationResult",
+        "type": "object"
+      }
+    },
+    "classification": {
+      "description": "Dataset D: Classify ambiguous/poor-OCR/unknown documents into DOCUMENT_TYPES with calibrated confidence.",
+      "output_schema": {
+        "description": "Canonical Task D assistant JSON payload, aligned with Document model fields.",
+        "properties": {
+          "document_type": {
+            "enum": [
+              "lc",
+              "commercial_invoice",
+              "packing_list",
+              "bill_of_lading",
+              "certificate_of_origin",
+              "insurance_certificate",
+              "inspection_certificate",
+              "other"
+            ],
+            "title": "Document Type",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "classification_status": {
+            "description": "'confirmed' if confidence >= 0.75 else 'needs_review' (per routers/documents.py)",
+            "enum": [
+              "confirmed",
+              "needs_review"
+            ],
+            "title": "Classification Status",
+            "type": "string"
+          },
+          "reasoning": {
+            "description": "Grounded cues or uncertainty explanation",
+            "title": "Reasoning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_type",
+          "confidence",
+          "classification_status",
+          "reasoning"
+        ],
+        "title": "ClassificationOutput",
+        "type": "object"
+      }
+    },
+    "uncertainty": {
+      "description": "Dataset E: Abstain or flag uncertainty across extraction, evidence, investigation, and classification contracts.",
+      "note": "Each sample validates against the output_schema of its underlying_task."
+    }
+  },
+  "sample_metadata_schema": {
+    "description": "Metadata attached to each SFT sample for lineage, validation, and leakage prevention.",
+    "properties": {
+      "sample_id": {
+        "title": "Sample Id",
+        "type": "string"
+      },
+      "task_type": {
+        "enum": [
+          "extraction",
+          "evidence",
+          "investigation",
+          "classification",
+          "uncertainty"
+        ],
+        "title": "Task Type",
+        "type": "string"
+      },
+      "underlying_task": {
+        "anyOf": [
+          {
+            "enum": [
+              "extraction",
+              "evidence",
+              "investigation",
+              "classification"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Underlying Task"
+      },
+      "document_type": {
+        "title": "Document Type",
+        "type": "string"
+      },
+      "source_type": {
+        "enum": [
+          "digital_pdf_text",
+          "ocr_text",
+          "ocr_spatial_blocks",
+          "structured_audit_context"
+        ],
+        "title": "Source Type",
+        "type": "string"
+      },
+      "synthetic_or_real": {
+        "enum": [
+          "synthetic",
+          "real_fixture_derived"
+        ],
+        "title": "Synthetic Or Real",
+        "type": "string"
+      },
+      "verification_status": {
+        "enum": [
+          "verified",
+          "needs_review",
+          "rejected"
+        ],
+        "title": "Verification Status",
+        "type": "string"
+      },
+      "scenario_id": {
+        "title": "Scenario Id",
+        "type": "string"
+      },
+      "scenario_family": {
+        "title": "Scenario Family",
+        "type": "string"
+      },
+      "template_id": {
+        "title": "Template Id",
+        "type": "string"
+      },
+      "split": {
+        "enum": [
+          "train",
+          "validation",
+          "test",
+          "pilot"
+        ],
+        "title": "Split",
+        "type": "string"
+      },
+      "schema_version": {
+        "default": "1.0.0",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "generation_seed": {
+        "title": "Generation Seed",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "sample_id",
+      "task_type",
+      "document_type",
+      "source_type",
+      "synthetic_or_real",
+      "verification_status",
+      "scenario_id",
+      "scenario_family",
+      "template_id",
+      "split",
+      "generation_seed"
+    ],
+    "title": "SampleMetadata",
+    "type": "object"
+  },
+  "regulatory_corpus_stats": {
+    "ucp600_articles": 13,
+    "isbp821_groups": 7
+  }
+}
