@@ -52,7 +52,7 @@ High-throughput, type-safe diagnostic pipeline orchestrating proprietary AI agen
 #### 🔄 The 5-Stage RAG Pipeline Breakdown:
 1. **Verified Input Finding:** Emitted by TradeLoom's deterministic verification engine. Compliance status and severity remain immutable before AI investigation begins.
 2. **TradeLoom AI Investigation Agent:** Orchestrates 4 deterministic tools (`Finding Context`, `Cross-Document Evidence`, `Relevant Regulatory Rules`, `Presentation Document Info`).
-3. **Dual Knowledge Base (RAG):** Indexes verified ICC **UCP 600** and **ISBP 821** corpora, querying via Hybrid Lexical and Dense Vector retrieval with Reciprocal Rank Fusion.
+3. **Regulatory Knowledge Base (RAG):** Indexes **19 verified ICC UCP 600 and ISBP 821 regulatory entries** in memory using TF-IDF (`numpy`) and fuzzy token matching (`rapidfuzz`).
 4. **AI Diagnostic Synthesis:** Synthesizes retrieved regulatory clauses and document spans into a typed schema—strictly governed from altering legal compliance rulings.
 5. **Deterministic Grounding Validator:** Programmatically verifies quoted document spans and regulatory articles against original files; unverified assertions are explicitly flagged as uncertain.
 
@@ -166,28 +166,28 @@ TradeLoom implements 22 hardcoded, mathematically exact validation rules. LLMs a
 
 | Rule Code | Category | UCP 600 / ISBP 821 Citation | Description & Logic |
 |---|---|---|---|
-| `PTY-001` | Party | UCP 600 Art. 14(a), ISBP C1 | Beneficiary name and address match between LC and Commercial Invoice. |
-| `PTY-002` | Party | UCP 600 Art. 14(a), ISBP C2 | Applicant name and address match between LC and Commercial Invoice. |
-| `PTY-003` | Party | UCP 600 Art. 20(a)(i) | Carrier identity explicitly named on Bill of Lading. |
-| `PTY-004` | Party | UCP 600 Art. 20(a)(i) | Shipper / Consignor linkage verified across transport documents. |
-| `AMT-001` | Financial | UCP 600 Art. 18(b) | Invoice amount must not exceed the LC authorized credit amount. |
-| `AMT-002` | Financial | UCP 600 Art. 30(b) | 5% tolerance allowance verified for bulk quantities (if applicable). |
-| `AMT-003` | Financial | ISBP C5 | Unit price on Commercial Invoice mathematically equals Total / Quantity. |
-| `CUR-001` | Financial | UCP 600 Art. 18(a)(iii) | Currency code on invoice strictly identical to LC currency code (e.g. USD vs EUR). |
-| `SHP-001` | Shipping | UCP 600 Art. 20(a)(ii) | Bill of Lading indicates Clean "On Board" notation with date and vessel name. |
-| `SHP-002` | Shipping | UCP 600 Art. 20(a)(iii) | Port of Loading on Bill of Lading corresponds to port specified in LC. |
-| `SHP-003` | Shipping | UCP 600 Art. 20(a)(iii) | Port of Discharge on Bill of Lading corresponds to port specified in LC. |
-| `SHP-004` | Shipping | UCP 600 Art. 27 | Bill of Lading must be clean; claused notation (defective goods/packing) raises discrepancy. |
-| `DAT-001` | Date | UCP 600 Art. 14(c) | Transport document presented within 21 calendar days after shipment date. |
-| `DAT-002` | Date | UCP 600 Art. 20(c) | On Board date does not exceed the Latest Shipment Date mandated in Field 44C. |
-| `DAT-003` | Date | UCP 600 Art. 6(e) | Document presentation date does not exceed LC Expiry Date mandated in Field 31D. |
-| `GDS-001` | Goods | UCP 600 Art. 18(c) | Description of goods on Commercial Invoice corresponds strictly with LC Field 45A. |
-| `GDS-002` | Goods | UCP 600 Art. 14(e) | Goods description in other documents (Packing List, BL) is in general terms not in conflict. |
-| `GDS-003` | Goods | ISBP C8 | Total quantity on Packing List matches quantity invoiced and shipped. |
-| `COO-001` | Origin | ISBP L1, L2 | Certificate of Origin certifies goods origin in accordance with credit terms. |
-| `INS-001` | Insurance | UCP 600 Art. 28(f)(ii) | Insurance coverage minimum 110% of CIF/CIP invoice value. |
-| `INS-002` | Insurance | UCP 600 Art. 28(e) | Insurance policy date is on or before the shipment on-board date. |
-| `ISP-001` | Inspection | ISBP M1 | Inspection certificate issued by authorized agency (e.g. SGS) prior to shipment. |
+| `CUR-001` | Financial | UCP 600 Art. 18(b); LC currency condition | Invoice currency must match LC currency. |
+| `AMT-001` | Financial | UCP 600 Art. 18(a); LC amount & tolerance condition | Invoice total must not exceed LC amount (plus tolerance). |
+| `QTY-001` | Goods | LC quantity condition; tolerance wording | Invoice quantity vs LC quantity (within tolerance). |
+| `QTY-002` | Goods | ISBP 821 — consistency of the presentation (Art. A19–A21) | Invoice quantity must correspond with packing list. |
+| `GDS-001` | Goods | UCP 600 Art. 18(c) | Invoice goods description must correspond with LC. |
+| `GDS-002` | Goods | ISBP 821 — invoice & packing list consistency | Invoice goods description must correspond with packing list. |
+| `PRT-001` | Party | UCP 600 Art. 18(a)(i); LC beneficiary condition | Invoice exporter must match LC beneficiary. |
+| `PRT-002` | Party | UCP 600 Art. 14(a); LC beneficiary condition | Packing list exporter must match LC beneficiary. |
+| `PRT-003` | Party | UCP 600 Art. 14(a); LC applicant condition | Invoice buyer must match LC applicant. |
+| `REF-001` | Reference | LC condition — documents must cite the credit | Invoice must reference the LC number. |
+| `REF-002` | Reference | LC condition — documents must cite the credit | Packing list must reference the LC number. |
+| `WGT-001` | Goods | ISBP 821 — packing list weight consistency | Gross weight must not be less than net weight. |
+| `FIN-002` | Financial | ISBP 821 — arithmetic consistency of invoice | Quantity × unit price must equal invoice total. |
+| `DAT-001` | Date | UCP 600 Art. 14(i), 6(d)(i); LC validity window | Invoice date must fall within LC validity. |
+| `DAT-002` | Date | UCP 600 Art. 6(d)(i); LC condition | LC expiry must be on/after latest shipment date. |
+| `SHP-001` | Shipment | UCP 600 Art. 20(a)(iii); LC condition — ports of loading/discharge | B/L ports of loading/discharge must match LC. |
+| `SHP-002` | Shipment | UCP 600 Art. 20(a)(ii) | B/L shipped on board date must not be later than LC latest shipment date. |
+| `SHP-003` | Shipment | UCP 600 Art. 27 | Transport document must be clean on board without claused notations. |
+| `INS-001` | Insurance | UCP 600 Art. 28(f)(ii), Art. 28(a) | Insurance cover must be at least 110% of CIF/CIP value in credit currency. |
+| `INS-002` | Insurance | UCP 600 Art. 28(e) | Insurance effective date must not be later than shipment date. |
+| `COO-001` | Document | ISBP 821 para L1; UCP 600 Art. 14 | Certificate of Origin country must correspond with presentation. |
+| `ISP-001` | Document | ISBP 821; UCP 600 Art. 14 | Inspection certificate must certify conformity without adverse notation. |
 
 ---
 
@@ -306,12 +306,31 @@ npm run dev
 ```
 Open `http://localhost:3000` in your browser.
 
-### 4. Running Backend Verification Tests
+### 4. Running Verification & Quality Gates
 ```bash
-cd ../backend
-pytest tests/unit -v
+# Backend lint + Alembic migrations + pytest
+cd backend
+ruff check app
+alembic upgrade head
+pytest -q
+
+# Frontend TypeScript + unit tests + build
+cd ../frontend
+npm run typecheck
+npm test
+npm run build
 ```
-All deterministic verification, normalization, matrix, and extraction unit tests pass in `< 0.5s`.
+
+### 5. Docker Compose Stack
+```bash
+cp .env.example .env
+# Core stack (PostgreSQL + Backend API + Frontend):
+docker compose up --build
+
+# Full stack including Temporal, n8n, and Mailpit SMTP sink:
+docker compose --profile automation --profile email-sink up --build
+```
+Production overrides are defined in `docker-compose.prod.yml` (enforces non-default `SECRET_KEY`, `DATABASE_URL`, `CORS_ORIGINS`, and MCP host/origin protection).
 
 ---
 
@@ -323,6 +342,17 @@ TradeLoom includes an enterprise-grade MCP Server mounted directly on FastAPI. E
 * **Server-Sent Events (SSE):** `https://tradeloom-ykeh.onrender.com/mcp-sse/sse`
 
 For detailed client configuration for Claude Desktop and Cursor, see [docs/MCP_SERVER.md](docs/MCP_SERVER.md).
+
+---
+
+## 🏗️ Enterprise Architecture & Engineering Documentation
+
+TradeLoom combines deterministic UCP 600 / ISBP 821 compliance rules with governed agentic intelligence across the following verified subsystems:
+
+- **[CURRENT_ARCHITECTURE.md](CURRENT_ARCHITECTURE.md):** System topology, data ownership, and verification flows.
+- **[docs/engineering/IMPLEMENTATION_STATUS.md](docs/engineering/IMPLEMENTATION_STATUS.md):** Track-by-track status matrix (`P0-A` through `P2-C`) with exact verification evidence and host limitations.
+- **[docs/engineering/ARCHITECTURE_DECISIONS.md](docs/engineering/ARCHITECTURE_DECISIONS.md):** Architecture Decision Records (ADRs) covering deterministic rule authority, relational evidence graph & RAG design, Temporal vs n8n orchestration, unified Model Gateway, and feedback governance.
+- **Subsystem Engineering Reports:** [P0 Foundation](docs/engineering/P0_FOUNDATION_REPORT.md) · [MCP Agentic Interface](docs/engineering/P0_MCP_AGENTIC_INTERFACE.md) · [Notifications & Email](docs/engineering/P0_NOTIFICATION_AUTOMATION.md) · [Temporal Workflows](docs/engineering/P1_TEMPORAL_WORKFLOWS.md) · [Model Gateway](docs/engineering/P1_MODEL_GATEWAY.md) · [Independent Verification](docs/engineering/P1_INDEPENDENT_VERIFICATION.md) · [Evidence Traceability Graph](docs/engineering/P1_EVIDENCE_TRACEABILITY.md) · [Regulatory RAG](docs/engineering/P2_REGULATORY_RAG.md) · [Audit Replay & Revisions](docs/engineering/P2_AUDIT_REPLAY.md) · [Evaluation Lab](docs/engineering/P2_EVALUATION_LAB.md).
 
 ---
 

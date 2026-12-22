@@ -41,7 +41,6 @@ from app.services.extraction import (
     PageText,
     classify_document,
     heuristic_extract,
-    llm_extract,
     merge_extractions,
     DOCUMENT_TYPES,
 )
@@ -158,9 +157,9 @@ class TradeLoomApp(tk.Tk):
         # Pre-seed persistent local org and user
         self._init_db_seeds()
 
-        # Document slots
+        # Document slots (must match canonical DOCUMENT_TYPES keys, e.g. 'lc')
         self.slots: dict[str, DocumentSlot] = {
-            "letter_of_credit": DocumentSlot("letter_of_credit", "Letter of Credit (LC / MT700)"),
+            "lc": DocumentSlot("lc", "Letter of Credit (LC / MT700)"),
             "commercial_invoice": DocumentSlot("commercial_invoice", "Commercial Invoice"),
             "packing_list": DocumentSlot("packing_list", "Packing List"),
         }
@@ -595,12 +594,12 @@ class TradeLoomApp(tk.Tk):
             pl_bytes = make_packing_list_pdf()
 
             # LC Slot
-            lc_slot = self.slots["letter_of_credit"]
+            lc_slot = self.slots["lc"]
             lc_slot.file_bytes = lc_bytes
             lc_slot.file_name = "LC_DEMO_APEX_2026.pdf"
             lc_slot.pages = extract_pages_any(lc_bytes)
-            self.card_widgets["letter_of_credit"]["dot"].configure(fg=COLOR_SUCCESS)
-            self.card_widgets["letter_of_credit"]["file_lbl"].configure(text="LC_DEMO_APEX_2026.pdf (1 page)", fg=COLOR_TEXT)
+            self.card_widgets["lc"]["dot"].configure(fg=COLOR_SUCCESS)
+            self.card_widgets["lc"]["file_lbl"].configure(text="LC_DEMO_APEX_2026.pdf (1 page)", fg=COLOR_TEXT)
 
             # Invoice Slot
             inv_slot = self.slots["commercial_invoice"]
@@ -624,7 +623,7 @@ class TradeLoomApp(tk.Tk):
             messagebox.showerror("Demo Generation Error", f"Could not generate demo package:\n{e}")
 
     def _start_audit_thread(self) -> None:
-        if not self.slots["letter_of_credit"].is_loaded():
+        if not self.slots["lc"].is_loaded():
             messagebox.showwarning("Missing Document", "Please load a Letter of Credit (LC) PDF before examining.")
             return
 

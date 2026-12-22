@@ -1,0 +1,188 @@
+# TradeLoom Full-Stack Local / Staging Orchestration
+# Profiles:
+#   default (core): postgres, backend, frontend
+#   --profile automation: adds temporal, n8n, temporal-worker
+#   --profile email-sink: adds mailpit (controlled local SMTP verification sink)
+
+networks:
+  tradeloom-internal:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  backend_storage:
+  n8n_data:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tradeloom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tradeloom_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-tradeloom}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - tradeloom-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tradeloom} -d ${POSTGRES_DB:-tradeloom}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    profiles: ["automation"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-tradeloom}
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:-tradeloom_dev_password}
+      POSTGRES_SEEDS: postgres
+    ports:
+      - "127.0.0.1:7233:7233"
+    networks:
+      - tradeloom-internal
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  n8n:
+    image: n8nio/n8n:1.68.0
+    profiles: ["automation"]
+    restart: unless-stopped
+    environment:
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      GENERIC_TIMEZONE: UTC
+      TRADELOOM_N8N_SECRET: ${N8N_WEBHOOK_SECRET:-tradeloom-n8n-webhook-secret-change-me}
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - tradeloom-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    profiles: ["email-sink", "automation"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    networks:
+      - tradeloom-internal
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-tradeloom}:${POSTGRES_PASSWORD:-tradeloom_dev_password}@postgres:5432/${POSTGRES_DB:-tradeloom}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me-in-production-0123456789abcdef}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      STORAGE_DIR: /app/storage
+      REPORTS_DIR: /app/storage/reports
+      TEMPORAL_ENABLED: ${TEMPORAL_ENABLED:-false}
+      TEMPORAL_HOST: ${TEMPORAL_HOST:-temporal:7233}
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-tradeloom-audit-queue}
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-tradeloom-n8n-webhook-secret-change-me}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MCP_ENABLE_DNS_REBINDING_PROTECTION: ${MCP_ENABLE_DNS_REBINDING_PROTECTION:-false}
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
+      MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+    ports:
+      - "8000:8000"
+    volumes:
+      - backend_storage:/app/storage
+    networks:
+      - tradeloom-internal
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  temporal-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    profiles: ["automation"]
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    command: ["python", "-m", "app.services.temporal.worker"]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-tradeloom}:${POSTGRES_PASSWORD:-tradeloom_dev_password}@postgres:5432/${POSTGRES_DB:-tradeloom}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me-in-production-0123456789abcdef}
+      STORAGE_DIR: /app/storage
+      REPORTS_DIR: /app/storage/reports
+      TEMPORAL_ENABLED: "true"
+      TEMPORAL_HOST: temporal:7233
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-tradeloom-audit-queue}
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://n8n:5678/webhook/tradeloom-events}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-tradeloom-n8n-webhook-secret-change-me}
+    volumes:
+      - backend_storage:/app/storage
+    networks:
+      - tradeloom-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'app.services.temporal.worker' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    networks:
+      - tradeloom-internal
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
