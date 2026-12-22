@@ -147,6 +147,30 @@
   }
   .hairline-t { @apply border-t border-line; }
   .hairline-b { @apply border-b border-line; }
+
+  /* Sidebar folder tab (AppShell): inverted curved corners joining the tab to the page.
+     --page here is the app canvas background (#08090a), matching bg-canvas. */
+  .tl-sidebar-tab::before,
+  .tl-sidebar-tab::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    width: 20px;
+    height: 20px;
+  }
+  .tl-sidebar-tab::before {
+    bottom: 100%;
+    background: radial-gradient(circle at 0 0, transparent 20px, #08090a 20.5px);
+  }
+  .tl-sidebar-tab::after {
+    top: 100%;
+    background: radial-gradient(circle at 0 100%, transparent 20px, #08090a 20.5px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tl-sidebar-tab {
+      transition: none !important;
+    }
+  }
   .surface-inset { @apply rounded-md border border-line bg-surface-elevated; }
 
   @keyframes fadeSlideUp {
