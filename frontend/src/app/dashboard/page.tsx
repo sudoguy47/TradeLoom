@@ -240,7 +240,7 @@ export default function DashboardPage() {
               <ChartCard
                 className="xl:col-span-2"
                 title="Audit Activity — trailing 14 days"
-                subtitle="Presentations submitted for examination per day"
+                subtitle={analytics?.activity_anchored_to_latest ? `Presentations per day — 14 days up to ${analytics.activity_series.at(-1)?.label ?? "latest audit"}` : "Presentations submitted for examination per day"}
                 action={<Link href="/audits" className="text-[12px] font-medium text-[#a8b1f0] hover:underline">All audits →</Link>}
               >
                 <div className="h-48 w-full" role="img" aria-label="Line chart of audits created per day over the trailing 14 days">

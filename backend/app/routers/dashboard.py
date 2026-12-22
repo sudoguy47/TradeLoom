@@ -21,6 +21,23 @@ from ..models import (
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
 
 
+def _activity_window(today, created_dates):
+    """Trailing-14-days window for the activity chart.
+
+    Normally ends today. If no audit was created in the last 14 days (but
+    audits exist), the window ends at the most recent audit date instead, so
+    the chart shows the last 14 days of actual activity rather than a flat
+    zero line. Returns (window_dates_oldest_first, anchored_to_latest).
+    """
+    if not created_dates:
+        return [today - timedelta(days=i) for i in range(13, -1, -1)], False
+    window_start = today - timedelta(days=13)
+    if any(window_start <= d <= today for d in created_dates):
+        return [today - timedelta(days=i) for i in range(13, -1, -1)], False
+    end = max(created_dates)
+    return [end - timedelta(days=i) for i in range(13, -1, -1)], True
+
+
 @router.get("/dashboard")
 def dashboard(
     x_organization_id: Optional[str] = Header(default=None, alias="X-Organization-Id"),
@@ -163,8 +180,9 @@ def dashboard(
         .all()
     )
     today = datetime.now(timezone.utc).date()
-    window = [(today - timedelta(days=i)) for i in range(13, -1, -1)]
-    per_day = Counter(ad.created_at.date().isoformat() for ad in audit_dates if ad.created_at)
+    created_dates = [ad.created_at.date() for ad in audit_dates if ad.created_at]
+    window, anchored_to_latest = _activity_window(today, created_dates)
+    per_day = Counter(d.isoformat() for d in created_dates)
     activity_series = [
         {"date": d.isoformat(), "label": d.strftime("%d %b"), "audits": per_day.get(d.isoformat(), 0)}
         for d in window
@@ -210,6 +228,8 @@ def dashboard(
         ],
         "analytics": {
             "activity_series": activity_series,
+            "activity_window_end": window[-1].isoformat(),
+            "activity_anchored_to_latest": anchored_to_latest,
             "avg_completion_seconds": avg_completion_seconds,
             "findings_by_severity": dict(findings_by_severity),
             "findings_by_category": dict(findings_by_category),
