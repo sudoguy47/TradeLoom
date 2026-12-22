@@ -89,4 +89,13 @@ export const Icons = {
   bell: (p: P) => (
     <svg {...base(p)}><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
   ),
+  flask: (p: P) => (
+    <svg {...base(p)}><path d="M9.5 2h5M10 2v5.5L4.8 18.6A2 2 0 0 0 6.6 21.5h10.8a2 2 0 0 0 1.8-2.9L14 7.5V2" /><path d="M7.2 14.5h9.6" /></svg>
+  ),
+  sliders: (p: P) => (
+    <svg {...base(p)}><path d="M3.5 6h9M16.5 6h4M3.5 12h3M10.5 12h10M3.5 18h11M18.5 18h2" /><circle cx="14.5" cy="6" r="2" /><circle cx="8.5" cy="12" r="2" /><circle cx="16.5" cy="18" r="2" /></svg>
+  ),
+  monitor: (p: P) => (
+    <svg {...base(p)}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8.5 20h7M12 16v4" /></svg>
+  ),
 };

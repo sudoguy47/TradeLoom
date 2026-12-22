@@ -15,16 +15,16 @@ import type { AuditSummary, DashboardData, ListResponse } from "@/lib/types";
 const archivo = Archivo({ subsets: ["latin"], weight: ["400", "500", "700"], display: "swap" });
 
 // Groups are separated by spacing only (gapBefore = 22px). `hint` is kept for the command palette.
-const NAV: { href: string; label: string; hint: string; gapBefore?: boolean; pendingKey?: "audits" | "notifications" }[] = [
-  { href: "/dashboard", label: "Dashboard", hint: "Analytics & KPIs" },
-  { href: "/audits", label: "Audits", hint: "LC examinations", pendingKey: "audits" },
-  { href: "/documents", label: "Documents", hint: "Uploaded evidence" },
-  { href: "/reports", label: "Reports", hint: "PDF & JSON outputs", gapBefore: true },
-  { href: "/eval-lab", label: "Eval Lab", hint: "AI benchmarks & SFT" },
-  { href: "/notifications", label: "Notifications", hint: "Email & n8n alerts", gapBefore: true, pendingKey: "notifications" },
-  { href: "/team", label: "Team", hint: "Roles & invites" },
-  { href: "/settings", label: "Settings", hint: "Org & AI integration" },
-  { href: "/docs", label: "Docs & Pitch Deck", hint: "YC deck & architecture", gapBefore: true },
+const NAV: { href: string; label: string; hint: string; icon: typeof Icons.dashboard; gapBefore?: boolean; pendingKey?: "audits" | "notifications" }[] = [
+  { href: "/dashboard", label: "Dashboard", hint: "Analytics & KPIs", icon: Icons.dashboard },
+  { href: "/audits", label: "Audits", hint: "LC examinations", icon: Icons.audits, pendingKey: "audits" },
+  { href: "/documents", label: "Documents", hint: "Uploaded evidence", icon: Icons.documents },
+  { href: "/reports", label: "Reports", hint: "PDF & JSON outputs", icon: Icons.reports, gapBefore: true },
+  { href: "/eval-lab", label: "Eval Lab", hint: "AI benchmarks & SFT", icon: Icons.flask },
+  { href: "/notifications", label: "Notifications", hint: "Email & n8n alerts", icon: Icons.bell, gapBefore: true, pendingKey: "notifications" },
+  { href: "/team", label: "Team", hint: "Roles & invites", icon: Icons.team },
+  { href: "/settings", label: "Settings", hint: "Org & AI integration", icon: Icons.sliders },
+  { href: "/docs", label: "Docs & Pitch Deck", hint: "YC deck & architecture", icon: Icons.monitor, gapBefore: true },
 ];
 
 type PendingCounts = { audits: number | null; notifications: number | null };
@@ -63,13 +63,13 @@ function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
   }, [placeTab]);
 
   return (
-    <nav className={`flex h-full flex-col gap-9 pb-5 pl-4 text-[#eef6f1] ${archivo.className}`} aria-label="Primary navigation">
+    <nav className={`flex h-full flex-col gap-9 pb-5 pl-4 text-[#f7f8f8] ${archivo.className}`} aria-label="Primary navigation">
       <Link
         href="/dashboard"
-        className="block pr-[18px] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[#f4d35e] focus-visible:outline-offset-[-4px]"
+        className="block pr-[18px] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[#5e6ad2] focus-visible:outline-offset-[-4px]"
       >
         <span className="text-[23px] font-bold leading-tight">TradeLoom</span>
-        <span className="block text-[12px] font-normal leading-snug text-[#9fc4b7]">
+        <span className="block text-[12px] font-normal leading-snug text-[#9297a1]">
           UCP 600 audit{orgName ? ` for ${orgName}` : ""}
         </span>
       </Link>
@@ -86,6 +86,7 @@ function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
           {NAV.map((item) => {
             const active = item.href === activeHref;
             const count = item.pendingKey ? counts[item.pendingKey] : null;
+            const Icon = item.icon;
             return (
               <li key={item.href} className={item.gapBefore ? "mt-[22px]" : undefined}>
                 <Link
@@ -96,14 +97,17 @@ function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
                   href={item.href}
                   data-tour={item.href === "/settings" ? "nav-settings-link" : undefined}
                   aria-current={active ? "page" : undefined}
-                  className={`flex h-[42px] items-center justify-between px-[18px] text-[15px] leading-[1.4] focus-visible:outline-2 focus-visible:outline-[#f4d35e] focus-visible:outline-offset-[-4px] ${
-                    active ? "font-bold text-[#eef6f1]" : "font-normal text-[#9fc4b7] hover:text-[#eef6f1]"
+                  className={`group flex h-[42px] items-center justify-between px-[18px] text-[15px] leading-[1.4] focus-visible:outline-2 focus-visible:outline-[#5e6ad2] focus-visible:outline-offset-[-4px] ${
+                    active ? "font-bold text-[#f7f8f8]" : "font-normal text-[#9297a1] hover:text-[#f7f8f8]"
                   }`}
                 >
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-3">
+                    <Icon width={17} height={17} aria-hidden="true" className={`shrink-0 ${active ? "text-[#f7f8f8]" : "text-[#9297a1] group-hover:text-[#f7f8f8]"}`} />
+                    <span>{item.label}</span>
+                  </span>
                   {typeof count === "number" && count > 0 ? (
                     <>
-                      <em aria-hidden="true" className="ml-2 -rotate-3 bg-[#f4d35e] px-1.5 text-[13px] font-bold not-italic leading-[1.4] text-[#12463c]">{count}</em>
+                      <em aria-hidden="true" className="ml-2 -rotate-3 bg-[#f4d35e] px-1.5 text-[13px] font-bold not-italic leading-[1.4] text-[#161719]">{count}</em>
                       <span className="sr-only">({count} pending)</span>
                     </>
                   ) : null}
@@ -116,14 +120,14 @@ function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
 
       <div className="flex items-center gap-3 px-[18px]">
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-[15px] font-medium text-[#eef6f1]">{userName}</p>
-          <span className="block text-[12px] font-normal text-[#9fc4b7]">{roleLabel}</span>
+          <p className="truncate text-[15px] font-medium text-[#f7f8f8]">{userName}</p>
+          <span className="block text-[12px] font-normal text-[#9297a1]">{roleLabel}</span>
         </div>
         <button
           onClick={onLogout}
           title="Sign out"
           aria-label="Sign out"
-          className="shrink-0 rounded-md p-2 text-[#9fc4b7] transition-colors duration-150 hover:text-[#eef6f1] focus-visible:outline-2 focus-visible:outline-[#f4d35e] focus-visible:outline-offset-[-4px]"
+          className="shrink-0 rounded-md p-2 text-[#9297a1] transition-colors duration-150 hover:text-[#f7f8f8] focus-visible:outline-2 focus-visible:outline-[#5e6ad2] focus-visible:outline-offset-[-4px]"
         >
           <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -207,13 +211,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen overflow-hidden bg-canvas">
       {/* Desktop sidebar */}
-      <aside className="hidden w-[236px] shrink-0 bg-[#12463c] lg:block">{sidebar}</aside>
+      <aside className="hidden w-[236px] shrink-0 bg-[#161719] lg:block">{sidebar}</aside>
 
       {/* Mobile sidebar */}
       {navOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setNavOpen(false)} />
-          <aside className="absolute left-0 top-0 h-full w-[236px] bg-[#12463c]">{sidebar}</aside>
+          <aside className="absolute left-0 top-0 h-full w-[236px] bg-[#161719]">{sidebar}</aside>
         </div>
       )}
 
