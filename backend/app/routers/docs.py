@@ -1,14 +1,14 @@
 """Documentation and Pitch Deck router with visibility scheduling, admin editing, and live telemetry."""
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import get_current_user, get_optional_user
-from ..models import DocsConfiguration, OrganizationMember, User
+from ..models import OrganizationMember, User
 from ..services.docs_service import (
     DEFAULT_DOCS_CONTENT,
     evaluate_docs_access,
@@ -191,9 +191,9 @@ def export_docs_markdown(
 
     md = f"""# {pitch['company_name']} — Live Documentation & YC-Style Pitch Deck
 
-**Tagline:** {pitch['tagline']}  
-**Live System Status:** Operational ({live_stats['ruleset_version']})  
-**Generated:** {datetime.now(timezone.utc).strftime('%B %d, %Y at %H:%M UTC')}  
+**Tagline:** {pitch['tagline']}
+**Live System Status:** Operational ({live_stats['ruleset_version']})
+**Generated:** {datetime.now(timezone.utc).strftime('%B %d, %Y at %H:%M UTC')}
 
 ---
 
@@ -246,6 +246,12 @@ def export_docs_markdown(
         md += f"- **Email:** {m['email']}\n"
         md += f"- **Bio:** {m['bio']}\n\n"
 
+    avg_conf_display = (
+        f"{round(live_stats['ai_diagnostic_confidence_avg'] * 100, 1)}%"
+        if live_stats["ai_diagnostic_confidence_avg"] is not None
+        else "N/A"
+    )
+
     md += f"""---
 
 ## 3. Real-Time Live System Telemetry
@@ -255,7 +261,7 @@ def export_docs_markdown(
 - **Deterministic Rules Evaluated:** {live_stats['deterministic_rules_evaluated']} (Pass rate: {live_stats['rule_pass_rate_pct']}%)
 - **Findings Raised & Tracked:** {live_stats['total_findings']} ({live_stats['resolved_findings']} resolved)
 - **Pydantic AI Investigations:** {live_stats['total_ai_investigations']} ({live_stats['conclusive_investigations']} conclusive)
-- **Average Diagnostic Certainty:** {round(live_stats['ai_diagnostic_confidence_avg'] * 100, 1)}%
+- **Average Diagnostic Certainty:** {avg_conf_display}
 - **Active Organizations:** {live_stats['total_organizations']} | **Registered Users:** {live_stats['total_users']}
 - **Automated n8n Webhook Alerts Delivered:** {live_stats['notifications_delivered']}
 

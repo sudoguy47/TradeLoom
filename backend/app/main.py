@@ -12,7 +12,24 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from .config import get_settings
 from .database import SessionLocal, init_db
 from .mcp import mcp_server, mount_mcp
-from .routers import ai_settings, audits, auth, dashboard, docs, documents, findings, notifications, org, rag, reports
+from .routers import (
+    ai_settings,
+    audits,
+    auth,
+    dashboard,
+    docs,
+    documents,
+    eval_lab,
+    evidence_graph,
+    findings,
+    mcp_integrations,
+    notifications,
+    org,
+    rag,
+    replay,
+    reports,
+    workflows,
+)
 from .services.audit_service import recover_interrupted_audits
 
 logger = logging.getLogger("tradeloom.main")
@@ -34,9 +51,11 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    runtime_settings = get_settings()
+    runtime_settings.validate_production_security()
     init_db()
-    os.makedirs(settings.STORAGE_DIR, exist_ok=True)
-    os.makedirs(settings.REPORTS_DIR, exist_ok=True)
+    os.makedirs(runtime_settings.STORAGE_DIR, exist_ok=True)
+    os.makedirs(runtime_settings.REPORTS_DIR, exist_ok=True)
 
     # Auto-seed demo data if database is fresh and empty
     db = SessionLocal()
@@ -124,6 +143,11 @@ for router in (
     ai_settings.router,
     rag.router,
     docs.router,
+    eval_lab.router,
+    evidence_graph.router,
+    mcp_integrations.router,
+    replay.router,
+    workflows.router,
 ):
     app.include_router(router)
 

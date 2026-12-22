@@ -1,3 +1,4 @@
+import os
 import sys
 from logging.config import fileConfig
 from pathlib import Path
@@ -18,8 +19,10 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 settings = get_settings()
-# Use dynamic application setting if no URL was explicitly configured
-db_url = config.get_main_option("sqlalchemy.url") or settings.DATABASE_URL
+raw_opt = config.get_main_option("sqlalchemy.url")
+configured_opt = raw_opt if (raw_opt and not raw_opt.startswith("driver://")) else None
+# Precedence: explicit DATABASE_URL env var > non-placeholder alembic.ini URL > app Settings
+db_url = os.environ.get("DATABASE_URL") or configured_opt or settings.DATABASE_URL
 config.set_main_option("sqlalchemy.url", db_url)
 
 target_metadata = Base.metadata

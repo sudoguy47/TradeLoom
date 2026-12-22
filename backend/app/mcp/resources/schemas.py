@@ -1,6 +1,5 @@
 """MCP document type schema resources."""
 import json
-from typing import Any, Dict
 
 from ...services.document_ai.schemas import (
     BillOfLadingSchema,

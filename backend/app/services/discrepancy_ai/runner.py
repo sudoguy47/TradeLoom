@@ -3,12 +3,12 @@ import asyncio
 import logging
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 
 from sqlalchemy.orm import Session
 
 from ...deps import verify_audit_access, verify_finding_access
-from ...models import Audit, AuditEvent, Finding, FindingInvestigation, User
+from ...models import Finding, FindingInvestigation, User
 from ..ai_config import resolve_ai_config
 from ..audit_service import log_event
 from ..rag import get_rag_service
@@ -24,6 +24,20 @@ from .validator import validate_investigation_result
 logger = logging.getLogger("tradeloom.pydantic_ai.runner")
 
 
+def _non_completed_explanation(status_val: str, reason: str) -> dict[str, Any]:
+    return {
+        "status": status_val,
+        "model_confidence": None,
+        "extraction_confidence": None,
+        "evidence_verification_score": None,
+        "regulatory_grounding_score": None,
+        "rule_engine_certainty": "deterministic",
+        "warnings": [],
+        "final_confidence": None,
+        "reason": reason,
+    }
+
+
 async def investigate_finding_async(
     db: Session,
     finding_id: str,
@@ -37,8 +51,9 @@ async def investigate_finding_async(
     Strictly honors:
     1. Deterministic authority: Never modifies finding status, severity, or rule verdicts.
     2. Tenant scoping: Enforces org and audit access controls.
-    3. Idempotency: Returns recent completed investigation unless force=True.
-    4. Failure resilience: Explicitly persists failed state on error without fabricating AI text.
+    3. Idempotency: Returns recent non-failed/non-unavailable investigation unless force=True.
+    4. Failure & offline semantics: Unavailable AI sets status='unavailable' and confidence=None;
+       failed/timeout runs set status='failed' and confidence=None (never 1.0).
     """
     finding, audit, _ = verify_finding_access(db, user, finding_id, min_role="auditor")
 
@@ -47,13 +62,16 @@ async def investigate_finding_async(
         recent = (
             db.query(FindingInvestigation)
             .filter(FindingInvestigation.finding_id == finding.id)
-            .filter(FindingInvestigation.status.in_(["completed", "inconclusive"]))
+            .filter(FindingInvestigation.status.in_(["completed", "completed_with_warnings", "inconclusive"]))
             .order_by(FindingInvestigation.created_at.desc())
             .first()
         )
         if recent and recent.created_at:
-            delta = (datetime.now(timezone.utc) - (recent.created_at if recent.created_at.tzinfo else recent.created_at.replace(tzinfo=timezone.utc))).total_seconds()
-            if delta < 900:  # 15 minutes
+            delta = (
+                datetime.now(timezone.utc)
+                - (recent.created_at if recent.created_at.tzinfo else recent.created_at.replace(tzinfo=timezone.utc))
+            ).total_seconds()
+            if delta < 900:
                 logger.info("Returning recent cached investigation %s for finding %s", recent.id, finding.id)
                 return recent
 
@@ -64,23 +82,29 @@ async def investigate_finding_async(
     provider_name = getattr(model, "model_name", None) or (ai_config.provider if ai_config else "unknown")
     model_name = getattr(model, "model_name", None) or (ai_config.model if ai_config else "unknown")
 
-    # If AI provider is unconfigured, return explicit failed record without inventing fake text
+    # Offline / unconfigured AI -> explicit unavailable status with null confidence
     if model is None:
-        failed_inv = FindingInvestigation(
+        unavailable_reason = (
+            "AI provider not configured. Offline deterministic compliance rules remain authoritative; "
+            "configure an AI provider in Organization AI Settings to enable AI diagnostics."
+        )
+        unavailable_inv = FindingInvestigation(
             finding_id=finding.id,
             audit_id=audit.id,
             organization_id=audit.organization_id,
-            status="failed",
+            status="unavailable",
             is_conclusive=False,
             provider="offline",
             model_name="",
-            error_message="AI provider not configured. Please configure OpenAI, Gemini, or Claude in Organization AI Settings.",
+            confidence_score=None,
+            structured_result={"confidence_explanation": _non_completed_explanation("unavailable", unavailable_reason)},
+            error_message=unavailable_reason,
             triggered_by_id=user.id,
         )
-        db.add(failed_inv)
+        db.add(unavailable_inv)
         db.commit()
-        db.refresh(failed_inv)
-        return failed_inv
+        db.refresh(unavailable_inv)
+        return unavailable_inv
 
     # 3. Setup Dependencies
     rag_service = get_rag_service()
@@ -102,23 +126,21 @@ async def investigate_finding_async(
 
     started_at = time.perf_counter()
     try:
-        # Bounded execution with strict timeout
         run_res = await asyncio.wait_for(
             discrepancy_investigation_agent.run(prompt, deps=deps, model=model),
             timeout=timeout_seconds,
         )
         latency_ms = int((time.perf_counter() - started_at) * 1000)
 
-        # Post-execution validation against DB ground truth & RAG corpus
         validated_result: DiscrepancyInvestigationResult = validate_investigation_result(run_res.output, deps)
 
-        # Standardized token consumption tracking
         usage = getattr(run_res, "usage", None)
         prompt_tokens = getattr(usage, "input_tokens", 0) or 0
         completion_tokens = getattr(usage, "output_tokens", 0) or 0
         total_tokens = prompt_tokens + completion_tokens
 
-        inv_status = "completed" if validated_result.is_conclusive else "inconclusive"
+        explanation_meta = validated_result.confidence_explanation or {}
+        inv_status = explanation_meta.get("status") or ("completed" if validated_result.is_conclusive else "inconclusive")
 
         inv = FindingInvestigation(
             finding_id=finding.id,
@@ -153,6 +175,7 @@ async def investigate_finding_async(
 
     except asyncio.TimeoutError:
         latency_ms = int((time.perf_counter() - started_at) * 1000)
+        msg = f"Investigation timed out after {timeout_seconds} seconds."
         logger.warning("Investigation timed out after %ds for finding %s", timeout_seconds, finding.id)
         failed_inv = FindingInvestigation(
             finding_id=finding.id,
@@ -162,7 +185,9 @@ async def investigate_finding_async(
             is_conclusive=False,
             provider=str(provider_name),
             model_name=str(model_name),
-            error_message=f"Investigation timed out after {timeout_seconds} seconds.",
+            confidence_score=None,
+            structured_result={"confidence_explanation": _non_completed_explanation("failed", msg)},
+            error_message=msg,
             latency_ms=latency_ms,
             triggered_by_id=user.id,
         )
@@ -173,6 +198,7 @@ async def investigate_finding_async(
 
     except Exception as exc:
         latency_ms = int((time.perf_counter() - started_at) * 1000)
+        msg = f"Model investigation failed: {exc}"
         logger.exception("Investigation failed for finding %s: %s", finding.id, exc)
         failed_inv = FindingInvestigation(
             finding_id=finding.id,
@@ -182,7 +208,9 @@ async def investigate_finding_async(
             is_conclusive=False,
             provider=str(provider_name),
             model_name=str(model_name),
-            error_message=f"Model investigation failed: {exc}",
+            confidence_score=None,
+            structured_result={"confidence_explanation": _non_completed_explanation("failed", msg)},
+            error_message=msg,
             latency_ms=latency_ms,
             triggered_by_id=user.id,
         )
@@ -208,7 +236,6 @@ def investigate_finding_sync(
         asyncio.set_event_loop(loop)
 
     if loop.is_running():
-        # In a running loop (e.g. within an async worker), create a task or run via thread pool
         import concurrent.futures
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
             future = executor.submit(
@@ -242,8 +269,10 @@ async def investigate_audit_discrepancies_async(
 
     results: List[InvestigationResponse] = []
     investigated = 0
+    warnings_count = 0
     inconclusive = 0
     failed = 0
+    unavailable = 0
     total_tokens = 0
     total_latency = 0
 
@@ -254,8 +283,13 @@ async def investigate_audit_discrepancies_async(
 
         if inv.status == "completed":
             investigated += 1
+        elif inv.status == "completed_with_warnings":
+            investigated += 1
+            warnings_count += 1
         elif inv.status == "inconclusive":
             inconclusive += 1
+        elif inv.status == "unavailable":
+            unavailable += 1
         else:
             failed += 1
 
@@ -265,8 +299,10 @@ async def investigate_audit_discrepancies_async(
         audit_id=audit.id,
         total_findings=len(findings),
         investigated_count=investigated,
+        completed_with_warnings_count=warnings_count,
         inconclusive_count=inconclusive,
         failed_count=failed,
+        unavailable_count=unavailable,
         total_tokens_consumed=total_tokens,
         total_latency_ms=total_latency,
         results=results,
@@ -274,13 +310,28 @@ async def investigate_audit_discrepancies_async(
 
 
 def serialize_investigation(inv: FindingInvestigation) -> InvestigationResponse:
-    """Serialize a FindingInvestigation entity into a response schema."""
+    """Serialize a FindingInvestigation entity without coercing missing confidence to 1.0."""
     structured = None
+    confidence_explanation = None
     if inv.structured_result and isinstance(inv.structured_result, dict):
-        try:
-            structured = DiscrepancyInvestigationResult.model_validate(inv.structured_result)
-        except Exception:
-            structured = None
+        confidence_explanation = inv.structured_result.get("confidence_explanation")
+        if "discrepancy_id" in inv.structured_result:
+            try:
+                structured = DiscrepancyInvestigationResult.model_validate(inv.structured_result)
+                if structured.confidence_explanation and not confidence_explanation:
+                    confidence_explanation = structured.confidence_explanation
+            except Exception:
+                structured = None
+
+    # Failed or unavailable investigations must never present a high or numeric confidence score
+    if inv.status in ("failed", "unavailable"):
+        confidence_score = None
+        if not confidence_explanation:
+            confidence_explanation = _non_completed_explanation(
+                inv.status, inv.error_message or f"Investigation ended with status '{inv.status}'."
+            )
+    else:
+        confidence_score = inv.confidence_score
 
     return InvestigationResponse(
         investigation_id=inv.id,
@@ -294,7 +345,8 @@ def serialize_investigation(inv: FindingInvestigation) -> InvestigationResponse:
         explanation=inv.explanation or "",
         suggested_review_action=inv.suggested_review_action or "",
         uncertainty_notes=inv.uncertainty_notes or None,
-        confidence_score=inv.confidence_score or 1.0,
+        confidence_score=confidence_score,
+        confidence_explanation=confidence_explanation,
         structured_result=structured,
         prompt_tokens=inv.prompt_tokens or 0,
         completion_tokens=inv.completion_tokens or 0,

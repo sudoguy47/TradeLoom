@@ -1,6 +1,5 @@
 """MCP deterministic verification rule resources."""
 import json
-from typing import Any, Dict
 
 from ...services.verification.engine import VerificationEngine
 

@@ -19,16 +19,21 @@ from ..models import (
     ExtractionRun,
     LetterOfCredit,
     User,
+    WorkflowExecution,
 )
 from .ai_config import resolve_ai_config
 from .comparison import run_comparisons
-from .notifications import trigger_appropriate_n8n_notifications
 from .extraction import (
     classify_document,
     extract_pages,
     heuristic_extract,
     llm_extract,
     merge_extractions,
+)
+from .notifications import (
+    EVENT_AUDIT_STARTED,
+    dispatch_notification_event,
+    trigger_appropriate_n8n_notifications,
 )
 
 logger = logging.getLogger("tradeloom.audit")
@@ -79,24 +84,59 @@ def upsert_lc_record(db: Session, audit_id: str):
     rec.port_of_loading = g("port_of_loading")
     rec.port_of_discharge = g("port_of_discharge")
     rec.goods_description = g("goods_description")
-    rec.raw = {k: {"raw": v.raw_value, "confidence": v.confidence, "page": v.page} for k, v in fields.items()}
+    rec.raw = {
+        k: {
+            "raw": v.raw_value,
+            "normalized": v.normalized_value,
+            "confidence": v.confidence,
+            "page": v.page,
+            "bounding_box": v.bounding_box,
+            "extraction_method": v.extraction_method,
+            "is_valid": v.is_valid,
+            "validation_status": v.validation_status,
+            "disagreement_notes": v.disagreement_notes,
+        }
+        for k, v in fields.items()
+    }
 
 
-def extract_document(db: Session, document: Document, run_id: Optional[str], pages_text: list, ai_config=None) -> list[ExtractedField]:
-    full_text = "\n".join(p.text for p in pages_text)
-    heuristic = heuristic_extract(document.document_type, pages_text)
-    llm = llm_extract(document.document_type, pages_text, document.original_filename, ai_config) if full_text.strip() else []
-    merged = merge_extractions(heuristic, llm)
-
-    # Replace prior fields for this document
+def save_extracted_fields(
+    db: Session,
+    document: Document,
+    fields: list[dict],
+    run_id: Optional[str] = None,
+) -> list[ExtractedField]:
+    """Persist extracted fields and full provenance metadata for a document."""
     db.query(ExtractedField).filter(ExtractedField.document_id == document.id).delete()
-    out = []
-    for f in merged:
+    out: list[ExtractedField] = []
+    for f in fields:
+        field_name = f.get("field_name") or f["field"]
+        raw_val = f.get("original_value") if "original_value" in f else f.get("raw_value", "")
+        norm_val = f.get("normalized_value")
+        norm_str = "" if norm_val is None else str(norm_val)
+        page_no = f.get("page_number") if "page_number" in f else f.get("page")
+        bbox = f.get("bounding_box") if "bounding_box" in f else f.get("bbox")
+        disagreement = f.get("disagreement_notes") if "disagreement_notes" in f else f.get("discrepancy_notes")
+        is_valid = f.get("is_valid")
+        validation_status = f.get("validation_status")
+        if validation_status is None and is_valid is False:
+            validation_status = "invalid"
+
         row = ExtractedField(
-            document_id=document.id, extraction_run_id=run_id,
-            field=f["field"], raw_value=f["raw_value"], normalized_value=f["normalized_value"],
-            confidence=f["confidence"], page=f["page"], evidence_text=f["evidence_text"],
+            document_id=document.id,
+            extraction_run_id=run_id,
+            field=field_name,
+            raw_value="" if raw_val is None else str(raw_val),
+            normalized_value=norm_str,
+            confidence=f.get("confidence"),
+            page=page_no,
+            evidence_text="" if f.get("evidence_text") is None else str(f.get("evidence_text")),
+            bounding_box=bbox,
+            extraction_method=f.get("extraction_method"),
+            is_valid=is_valid,
+            validation_status=validation_status,
             verification_status=f.get("verification_status", "pending"),
+            disagreement_notes=disagreement,
         )
         db.add(row)
         out.append(row)
@@ -105,12 +145,61 @@ def extract_document(db: Session, document: Document, run_id: Optional[str], pag
     return out
 
 
+def extract_document(db: Session, document: Document, run_id: Optional[str], pages_text: list, ai_config=None) -> list[ExtractedField]:
+    full_text = "\n".join(p.text for p in pages_text)
+    heuristic = heuristic_extract(document.document_type, pages_text)
+    llm = llm_extract(document.document_type, pages_text, document.original_filename, ai_config) if full_text.strip() else []
+    merged = merge_extractions(heuristic, llm)
+    return save_extracted_fields(db, document, merged, run_id=run_id)
+
+
 def run_audit_pipeline(db: Session, audit: Audit, actor: Optional[User] = None) -> dict:
     """Full pipeline. Safe to re-run — replaces extraction, comparison and finding artifacts."""
     org_id = audit.organization_id
     run = ExtractionRun(audit_id=audit.id, status="running", log=[])
     db.add(run)
+    wf_exec = WorkflowExecution(
+        organization_id=org_id,
+        audit_id=audit.id,
+        workflow_id=f"bg-audit-{audit.id}",
+        orchestrator="background",
+        status="running",
+        current_stage="audit_initialization",
+        stage_index=1,
+        total_stages=10,
+        stage_timings=[
+            {
+                "stage": "audit_initialization",
+                "stage_index": 1,
+                "status": "completed",
+                "attempts": 1,
+                "recorded_at": datetime.now(timezone.utc).isoformat(),
+            }
+        ],
+    )
+    db.add(wf_exec)
     db.flush()
+
+    def _wf_stage(stage: str, idx: int, status_val: str = "running", err: str = "") -> None:
+        timings = list(wf_exec.stage_timings or [])
+        timings.append(
+            {
+                "stage": stage,
+                "stage_index": idx,
+                "status": "failed" if status_val == "failed" else "completed",
+                "attempts": 1,
+                "recorded_at": datetime.now(timezone.utc).isoformat(),
+                "error": err[:300] if err else "",
+            }
+        )
+        wf_exec.stage_timings = timings
+        wf_exec.current_stage = stage
+        wf_exec.stage_index = idx
+        wf_exec.status = status_val
+        if err:
+            wf_exec.last_error = err[:500]
+        if status_val in ("completed", "failed"):
+            wf_exec.completed_at = datetime.now(timezone.utc)
 
     log = run.log
 
@@ -128,6 +217,10 @@ def run_audit_pipeline(db: Session, audit: Audit, actor: Optional[User] = None) 
             step("AI refinement off — using the offline deterministic extractor.")
         log_event(db, org_id, audit.id, "audit_started", "Audit processing started.", actor)
         db.flush()
+        try:
+            dispatch_notification_event(db, org_id, EVENT_AUDIT_STARTED, audit=audit)
+        except Exception as notif_err:  # noqa: BLE001
+            logger.debug("audit.started notification hook skipped: %s", notif_err)
 
         documents = db.query(Document).filter(Document.audit_id == audit.id).order_by(Document.created_at).all()
         if not documents:
@@ -154,7 +247,9 @@ def run_audit_pipeline(db: Session, audit: Audit, actor: Optional[User] = None) 
         upsert_lc_record(db, audit.id)
 
         step("Running cross-document comparison & UCP 600 / ISBP rule checks…")
+        _wf_stage("document_extraction", 3)
         counts = run_comparisons(db, audit.id)
+        _wf_stage("deterministic_compliance_checks", 5)
         step(f"Comparisons complete: {counts}")
 
         open_findings = counts["potential_discrepancy"] + counts["review_required"]
@@ -162,6 +257,7 @@ def run_audit_pipeline(db: Session, audit: Audit, actor: Optional[User] = None) 
         audit.completed_at = datetime.now(timezone.utc)
         run.status = "completed"
         run.completed_at = datetime.now(timezone.utc)
+        _wf_stage("workflow_completion", 10, status_val="completed")
         log_event(db, org_id, audit.id, "audit_completed",
                   f"Audit processing completed — {counts['findings']} finding(s) raised.", actor)
         db.commit()
@@ -181,6 +277,20 @@ def run_audit_pipeline(db: Session, audit: Audit, actor: Optional[User] = None) 
             audit.status = "failed"
             audit.error_message = str(e)
             db.add(ExtractionRun(audit_id=audit.id, status="failed", log=log + [{"ts": datetime.now(timezone.utc).isoformat(), "message": f"FAILED: {e}"}], error=str(e), completed_at=datetime.now(timezone.utc)))
+            db.add(
+                WorkflowExecution(
+                    organization_id=org_id,
+                    audit_id=audit.id,
+                    workflow_id=f"bg-audit-{audit.id}",
+                    orchestrator="background",
+                    status="failed",
+                    current_stage="failed",
+                    stage_index=0,
+                    total_stages=10,
+                    last_error=str(e)[:500],
+                    completed_at=datetime.now(timezone.utc),
+                )
+            )
             log_event(db, org_id, audit.id, "audit_failed", f"Audit processing failed: {e}", actor)
             db.commit()
 

@@ -1,6 +1,6 @@
 """Unit tests for dedicated document extractors (all 7 document types) & SWIFT MT700 parser."""
 from decimal import Decimal
-import pytest
+
 from app.services.extraction import PageText, classify_document, heuristic_extract
 
 
@@ -74,8 +74,8 @@ Description of Goods: 100% COTTON WOVEN SHIRTS
     assert field_map["invoice_number"]["raw_value"] == "INV-2026-888"
     assert field_map["currency"]["normalized_value"] == "USD"
     assert Decimal(field_map["total_amount"]["normalized_value"]) == Decimal("150000.00")
-    assert field_map["lc_number"]["raw_value"] == "LC-2026-DHAKA-001"
-    assert field_map["lc_number"]["normalized_value"] == "LC2026DHAKA001"
+    assert field_map["lc_reference"]["raw_value"] == "LC-2026-DHAKA-001"
+    assert field_map["lc_reference"]["normalized_value"] == "LC2026DHAKA001"
     assert Decimal(field_map["quantity"]["normalized_value"]) == Decimal("10000.00")
 
 

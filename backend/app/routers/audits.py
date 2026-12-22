@@ -4,6 +4,7 @@ import io
 import logging
 import shutil
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Optional
 
@@ -22,26 +23,47 @@ from ..deps import (
     verify_audit_access,
 )
 from ..models import (
+    ApprovalRecord,
     Audit,
     AuditEvent,
+    AuditReplayRun,
     ComparisonResult,
     CorrectionDraft,
     Document,
+    EvidenceGraphEdge,
     ExtractedField,
     ExtractionRun,
     Finding,
     FindingComment,
+    FindingInvestigation,
     GeneratedReport,
     LetterOfCredit,
+    LLMUsageLog,
+    MCPOperationRecord,
+    NotificationLog,
     Organization,
+    ReviewerFeedback,
     RuleEvaluation,
     User,
+    VerifierExecution,
+    WorkflowExecution,
 )
 from ..services.audit_service import log_event, run_audit_pipeline
 from ..services.discrepancy_ai import (
     BatchInvestigationResponse,
     InvestigationRequest,
     investigate_audit_discrepancies_async,
+)
+from ..services.normalization import (
+    normalize_currency,
+    normalize_date,
+    normalize_goods_pair,
+    normalize_lc_reference,
+    normalize_name,
+    normalize_port,
+    parse_amount,
+    parse_quantity,
+    similarity,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["audits"])
@@ -170,15 +192,45 @@ def get_audit(audit_id: str, user: User = Depends(get_current_user), db: Session
     status_counts = {s: sum(1 for f in findings if f.status == s) for s in ["open", "under_review", "confirmed", "false_positive", "resolved", "waived", "closed"]}
 
     # Deterministic Compliance & Presentation Health Scoring (PRD §10 / UCP 600)
-    open_critical = sum(1 for f in findings if f.status in ("open", "under_review", "confirmed") and f.severity == "critical")
-    open_high = sum(1 for f in findings if f.status in ("open", "under_review", "confirmed") and f.severity == "high")
-    open_medium = sum(1 for f in findings if f.status in ("open", "under_review", "confirmed") and f.severity == "medium")
-    open_low = sum(1 for f in findings if f.status in ("open", "under_review", "confirmed") and f.severity == "low")
+    comparisons = db.query(ComparisonResult).filter(ComparisonResult.audit_id == audit.id).all()
+    comp_counts = {
+        r: sum(1 for c in comparisons if c.result == r)
+        for r in ("pass", "potential_discrepancy", "review_required", "insufficient_evidence", "not_applicable")
+    }
+    evaluated_rules = comp_counts["pass"] + comp_counts["potential_discrepancy"] + comp_counts["review_required"]
+    pass_rate = round((comp_counts["pass"] / evaluated_rules) * 100, 1) if evaluated_rules > 0 else None
+
+    active_statuses = ("open", "under_review", "confirmed")
+    # Missing-field / pure insufficient-evidence items are tracked as evidence gaps, not compliance violations.
+    violation_findings = [
+        f for f in findings
+        if f.status in active_statuses
+        and f.category != "required_field"
+        and not (f.severity == "low" and "insufficient" in (f.difference or "").lower())
+    ]
+    evidence_gaps = sum(
+        1 for f in findings
+        if f.status in active_statuses and f.category == "required_field"
+    ) + comp_counts["insufficient_evidence"]
+
+    open_critical = sum(1 for f in violation_findings if f.severity == "critical")
+    open_high = sum(1 for f in violation_findings if f.severity == "high")
+    open_medium = sum(1 for f in violation_findings if f.severity == "medium")
+    open_low = sum(1 for f in violation_findings if f.severity == "low")
     unconfirmed_docs = sum(1 for d in documents if d.classification_status == "needs_review")
 
     penalty = (open_critical * 25) + (open_high * 15) + (open_medium * 5) + (open_low * 2) + (unconfirmed_docs * 10)
+    # Incorporate comparison-engine discrepancies when findings rows are absent.
+    unaddressed_rule_discrepancies = comp_counts["potential_discrepancy"] if not findings else 0
+    if unaddressed_rule_discrepancies > 0:
+        penalty = max(penalty, unaddressed_rule_discrepancies * 15)
+
     health_score = max(0, 100 - penalty)
-    if health_score >= 90 and open_critical == 0 and open_high == 0:
+    if comparisons and comp_counts["pass"] == 0:
+        # Never grade a presentation with zero passing rule checks as Clean Presentation (A).
+        health_score = min(health_score, 65)
+        compliance_grade, compliance_label = "C", "Pending Verification"
+    elif health_score >= 90 and open_critical == 0 and open_high == 0 and unaddressed_rule_discrepancies == 0:
         compliance_grade, compliance_label = "A", "Clean Presentation"
     elif health_score >= 70 and open_critical == 0:
         compliance_grade, compliance_label = "B", "Review Required"
@@ -215,6 +267,12 @@ def get_audit(audit_id: str, user: User = Depends(get_current_user), db: Session
             "open_critical": open_critical,
             "open_high": open_high,
             "unconfirmed_docs": unconfirmed_docs,
+            "evidence_gaps": evidence_gaps,
+            "rules_summary": {
+                **comp_counts,
+                "evaluated_rules": evaluated_rules,
+                "pass_rate": pass_rate,
+            },
         },
         "events": [
             {"id": e.id, "event_type": e.event_type, "message": e.message, "actor_name": e.actor_name,
@@ -251,7 +309,27 @@ def delete_audit(audit_id: str, user: User = Depends(get_current_user), db: Sess
     finding_ids = [f.id for f in db.query(Finding).filter(Finding.audit_id == audit.id).all()]
     if finding_ids:
         db.query(FindingComment).filter(FindingComment.finding_id.in_(finding_ids)).delete(synchronize_session=False)
-    for model in (Document, ExtractionRun, ComparisonResult, Finding, CorrectionDraft, GeneratedReport, LetterOfCredit, RuleEvaluation):
+        db.query(FindingInvestigation).filter(FindingInvestigation.finding_id.in_(finding_ids)).delete(synchronize_session=False)
+    for model in (
+        Document,
+        ExtractionRun,
+        ComparisonResult,
+        EvidenceGraphEdge,
+        FindingInvestigation,
+        LLMUsageLog,
+        VerifierExecution,
+        NotificationLog,
+        ApprovalRecord,
+        AuditReplayRun,
+        ReviewerFeedback,
+        MCPOperationRecord,
+        WorkflowExecution,
+        Finding,
+        CorrectionDraft,
+        GeneratedReport,
+        LetterOfCredit,
+        RuleEvaluation,
+    ):
         db.query(model).filter(model.audit_id == audit.id).delete(synchronize_session=False)
     db.query(AuditEvent).filter(AuditEvent.audit_id == audit.id).delete(synchronize_session=False)
     db.delete(audit)
@@ -409,16 +487,100 @@ MATRIX_FIELD_PRIORITY = [
     "port_of_discharge",
     "beneficiary",
     "applicant",
+    "exporter",
+    "buyer",
     "issuing_bank",
+    "advising_bank",
     "gross_weight",
     "net_weight",
-    "gross_value",
-    "incoterm",
+    "measurement",
+    "country_of_origin",
+    "incoterms",
+    "marks_and_numbers",
 ]
+
+_MATRIX_FIELD_ALIASES = {
+    "lc_number": "lc_reference",
+    "amount": "total_amount",
+    "total_quantity": "quantity",
+    "quantity_inspected": "quantity",
+    "goods_inspected": "goods_description",
+    "incoterm": "incoterms",
+}
+
+# Document-specific identifiers, dates, and roles whose values naturally differ per document class.
+_NON_COMPARABLE_MATRIX_FIELDS = {
+    "invoice_number", "bl_number", "packing_list_number", "certificate_number", "policy_number",
+    "po_reference", "invoice_reference", "issue_date", "invoice_date", "packing_list_date",
+    "inspection_date", "effective_date", "expiry_date", "expiry_place", "latest_shipment_date",
+    "issuing_bank", "advising_bank", "issuing_authority", "inspector_name", "inspection_agency",
+    "insurance_company", "number_of_originals", "required_documents", "additional_conditions",
+    "tolerance", "partial_shipments", "transhipment", "conformity_statement", "clean_on_board_status",
+    "freight_terms", "claims_payable_location", "coverage_percentage", "coverage_type",
+    "place_of_delivery", "place_of_receipt", "vessel", "voyage_number", "carrier",
+}
 
 
 def _norm_cmp(v: str) -> str:
     return " ".join((v or "").strip().lower().split())
+
+
+def _matrix_cells_agree(field_name: str, cells: list[dict]) -> bool:
+    """Compare filled cells for a canonical field using domain-appropriate normalization."""
+    if len(cells) < 2:
+        return True
+
+    raws = [c.get("raw_value") or c.get("value") or "" for c in cells]
+    vals = [c.get("normalized_value") or c.get("raw_value") or c.get("value") or "" for c in cells]
+
+    if field_name in ("total_amount", "unit_price", "gross_weight", "net_weight", "total_cartons"):
+        nums = [parse_amount(r) if parse_amount(r) is not None else parse_amount(v) for r, v in zip(raws, vals)]
+        if all(n is not None for n in nums):
+            base = nums[0]
+            return all(abs(n - base) <= Decimal("0.005") for n in nums[1:])
+
+    if field_name == "quantity":
+        parsed = []
+        for r, v in zip(raws, vals):
+            q, u = parse_quantity(r)
+            if q is None:
+                q, u = parse_quantity(v)
+            parsed.append((q, u))
+        if all(q is not None for q, _ in parsed):
+            q0, u0 = parsed[0]
+            non_empty_units = {u for _, u in parsed if u}
+            if len(non_empty_units) > 1:
+                return False
+            return all(q == q0 for q, _ in parsed[1:])
+
+    if field_name == "currency":
+        currs = {normalize_currency(v or r) for r, v in zip(raws, vals)}
+        return len(currs) == 1
+
+    if field_name in ("lc_reference", "po_reference"):
+        refs = {normalize_lc_reference(r or v) for r, v in zip(raws, vals)}
+        return len(refs) == 1
+
+    if field_name in ("port_of_loading", "port_of_discharge"):
+        ports = [normalize_port(r or v) for r, v in zip(raws, vals)]
+        p0 = ports[0]
+        return all(p == p0 or p in p0 or p0 in p or similarity(p, p0) >= 0.70 for p in ports[1:])
+
+    if field_name == "goods_description":
+        g0 = raws[0] or vals[0]
+        return all(normalize_goods_pair(g0, r or v) >= 0.70 for r, v in zip(raws[1:], vals[1:]))
+
+    if field_name in ("exporter", "beneficiary", "buyer", "applicant", "shipper", "consignee", "notify_party", "insured_party"):
+        names = [normalize_name(r or v) for r, v in zip(raws, vals)]
+        n0 = names[0]
+        return all(bool(n and n0) and (n == n0 or n in n0 or n0 in n or similarity(n, n0) >= 0.85) for n in names[1:])
+
+    if field_name in ("issue_date", "expiry_date", "latest_shipment_date", "invoice_date"):
+        dates = [normalize_date(v) or normalize_date(r) or _norm_cmp(v) for r, v in zip(raws, vals)]
+        return len(set(dates)) == 1
+
+    norm_set = {_norm_cmp(v) for v in vals}
+    return len(norm_set) == 1
 
 
 @router.get("/audits/{audit_id}/comparison-matrix")
@@ -429,8 +591,9 @@ def get_comparison_matrix(
 ):
     """Consolidated cross-document field comparison matrix.
 
-    Aggregates all extracted fields across document types in a single query,
-    eliminating client-side N+1 requests and resolving match/mismatch states.
+    Aggregates all extracted fields across latest document versions in a single query,
+    normalizes domain equivalents, and separates corroborated matches from mismatches
+    and single-document / document-specific entries.
     """
     audit, _ = verify_audit_access(db, user, audit_id, min_role="viewer")
     docs = (
@@ -448,28 +611,38 @@ def get_comparison_matrix(
             "total_fields": 0,
         }
 
-    doc_ids = [d.id for d in docs]
-    extracted = (
-        db.query(ExtractedField)
-        .filter(ExtractedField.document_id.in_(doc_ids))
-        .all()
-    )
+    # Determine present columns in canonical order using latest document version per type
+    doc_by_type: dict[str, Document] = {}
+    for d in docs:
+        if d.document_type not in doc_by_type or d.version >= doc_by_type[d.document_type].version:
+            doc_by_type[d.document_type] = d
 
-    fields_by_doc: dict[str, list[ExtractedField]] = {}
-    for f in extracted:
-        fields_by_doc.setdefault(f.document_id, []).append(f)
-
-    # Determine present columns in canonical order
-    present_types = {d.document_type for d in docs}
+    present_types = set(doc_by_type.keys())
     ordered_types = [t for t in MATRIX_TYPE_ORDER if t in present_types]
     for t in sorted(present_types - set(MATRIX_TYPE_ORDER)):
         ordered_types.append(t)
 
-    doc_by_type = {}
-    for t in ordered_types:
-        d = next((x for x in docs if x.document_type == t), None)
-        if d:
-            doc_by_type[t] = d
+    active_doc_ids = [doc_by_type[t].id for t in ordered_types]
+    extracted = (
+        db.query(ExtractedField)
+        .filter(ExtractedField.document_id.in_(active_doc_ids))
+        .all()
+    )
+
+    present_fields = {f.field for f in extracted}
+    active_aliases = {
+        alias: target
+        for alias, target in _MATRIX_FIELD_ALIASES.items()
+        if target in present_fields
+    }
+
+    fields_by_doc: dict[str, dict[str, ExtractedField]] = {}
+    for f in extracted:
+        canonical = active_aliases.get(f.field, f.field)
+        doc_map = fields_by_doc.setdefault(f.document_id, {})
+        # Preserve exact canonical field if present; otherwise map alias
+        if canonical not in doc_map or f.field == canonical:
+            doc_map[canonical] = f
 
     columns = [
         {
@@ -481,11 +654,10 @@ def get_comparison_matrix(
             "status": doc_by_type[t].status,
         }
         for t in ordered_types
-        if t in doc_by_type
     ]
 
     all_field_names = sorted(
-        list({f.field for f in extracted}),
+        list({fname for doc_map in fields_by_doc.values() for fname in doc_map.keys()}),
         key=lambda name: (
             MATRIX_FIELD_PRIORITY.index(name)
             if name in MATRIX_FIELD_PRIORITY
@@ -499,13 +671,14 @@ def get_comparison_matrix(
 
     for fname in all_field_names:
         cells = {}
+        filled_cells: list[tuple[str, dict]] = []
         for col in columns:
             d_id = col["document_id"]
             dtype = col["document_type"]
-            f = next((x for x in fields_by_doc.get(d_id, []) if x.field == fname), None)
+            f = fields_by_doc.get(d_id, {}).get(fname)
             if f:
                 val = f.normalized_value or f.raw_value or ""
-                cells[dtype] = {
+                cell = {
                     "field_id": f.id,
                     "value": val,
                     "raw_value": f.raw_value,
@@ -513,27 +686,33 @@ def get_comparison_matrix(
                     "confidence": f.confidence,
                     "page": f.page,
                     "evidence_text": f.evidence_text,
+                    "bounding_box": f.bounding_box,
+                    "extraction_method": f.extraction_method,
+                    "is_valid": f.is_valid,
+                    "validation_status": f.validation_status,
                     "verification_status": f.verification_status,
+                    "disagreement_notes": f.disagreement_notes,
                 }
+                cells[dtype] = cell
+                if val.strip() or (f.raw_value or "").strip():
+                    filled_cells.append((dtype, cell))
             else:
                 cells[dtype] = None
 
-        filled_vals = [
-            cells[c["document_type"]]["value"]
-            for c in columns
-            if cells[c["document_type"]]
-            and cells[c["document_type"]]["value"].strip()
+        # On B/L, "TO ORDER OF ..." is negotiable bank consignment, not a commercial buyer mismatch.
+        comparable_cells = [
+            c for dtype, c in filled_cells
+            if not (fname == "consignee" and dtype == "bill_of_lading" and "to order" in (c.get("raw_value") or c.get("value") or "").lower())
         ]
-        norm_set = {_norm_cmp(v) for v in filled_vals}
 
-        if not filled_vals:
+        if not filled_cells:
             state = "missing"
-        elif len(norm_set) > 1:
-            state = "mismatch"
-        elif len(filled_vals) < len(columns):
+        elif fname in _NON_COMPARABLE_MATRIX_FIELDS or len(comparable_cells) < 2:
             state = "partial"
-        else:
+        elif _matrix_cells_agree(fname, comparable_cells):
             state = "match"
+        else:
+            state = "mismatch"
 
         counts[state] += 1
         rows.append({

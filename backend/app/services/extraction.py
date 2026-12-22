@@ -24,12 +24,16 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Optional
 
 import pymupdf
 
 from ..config import get_settings
 from .document_ai.dispatcher import DocumentExtractionDispatcher
+from .document_ai.evidence import ground_value_in_pages, validate_field_evidence
+from .document_ai.extractors.common import parse_date_value
+from .document_ai.ocr_engine import get_ocr_engine
 from .document_ai.pdf_reader import PageData, PDFReader
 from .document_ai.schemas import (
     BillOfLadingSchema,
@@ -42,7 +46,6 @@ from .document_ai.schemas import (
 )
 from .normalization import (
     normalize_currency,
-    normalize_date,
     normalize_goods,
     normalize_lc_reference,
     normalize_name,
@@ -84,13 +87,66 @@ class PageText:
     tables: list[Any] = field(default_factory=list)
     is_scanned: bool = False
     extraction_method: str = "pymupdf_text"
+    ocr_boxes: list[Any] = field(default_factory=list)
+    width: float = 0.0
+    height: float = 0.0
+
+
+def _to_page_datas(pages: list[PageText]) -> list[PageData]:
+    return [
+        PageData(
+            page_number=p.page,
+            text=p.text,
+            blocks=getattr(p, "blocks", []),
+            tables=getattr(p, "tables", []),
+            is_scanned=getattr(p, "is_scanned", False),
+            extraction_method=getattr(p, "extraction_method", "pymupdf_text"),
+            ocr_boxes=getattr(p, "ocr_boxes", []),
+            width=getattr(p, "width", 0.0),
+            height=getattr(p, "height", 0.0),
+        )
+        for p in pages
+    ]
+
+
+_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 
 
 def extract_pages(path: str) -> list[PageText]:
     """
     Extract structured text per page with per-page scanned detection & RapidOCR fallback.
-    Returns PageText objects containing full text, spatial blocks, and tables.
+    Supports both PDF files and raster image uploads (PNG/JPG/TIFF).
     """
+    ext = Path(path).suffix.lower()
+    if ext in _IMAGE_EXTENSIONS:
+        try:
+            from PIL import Image
+
+            with Image.open(path) as img:
+                w, h = img.size
+                ocr_engine = get_ocr_engine("rapidocr")
+                ocr_boxes = ocr_engine.process_image(img, page_number=1)
+            ocr_text = "\n".join(b.text for b in ocr_boxes)
+            blocks = [
+                {"bbox": b.bbox, "text": b.text, "confidence": b.confidence}
+                for b in ocr_boxes
+            ]
+            return [
+                PageText(
+                    page=1,
+                    text=ocr_text,
+                    blocks=blocks,
+                    is_scanned=True,
+                    extraction_method=ocr_boxes[0].engine_name if ocr_boxes else "rapidocr_onnx",
+                    ocr_boxes=ocr_boxes,
+                    width=float(w),
+                    height=float(h),
+                )
+            ]
+        except Exception as e:
+            logger.error("Failed to OCR image %s: %s", path, e)
+            return []
+
     reader = PDFReader()
     try:
         page_datas = reader.read_document(path, run_ocr_if_scanned=True)
@@ -104,6 +160,9 @@ def extract_pages(path: str) -> list[PageText]:
                     tables=p.tables,
                     is_scanned=p.is_scanned,
                     extraction_method=p.extraction_method,
+                    ocr_boxes=p.ocr_boxes,
+                    width=p.width,
+                    height=p.height,
                 )
             )
         return pages
@@ -147,54 +206,67 @@ def inspect_pdf(path: str) -> dict:
 
 def classify_document(text: str, filename: str = "") -> tuple[str, float]:
     """
-    Classify a document into one of the 7 supported trade finance types.
-    Returns (document_type, confidence).
+    Classify a document into one of the 7 supported trade finance types or 'other'.
+    Checks strong text content signals across all types before falling back to
+    word/token-bounded filename heuristics to avoid substring false positives.
     """
     t = text.lower()
-    fn = filename.lower()
+    stem = Path(filename).stem.lower() if filename else ""
+    fn_tokens = set(re.split(r"[^a-z0-9]+", stem)) - {""}
 
-    # 1. Letter of Credit / SWIFT MT700
+    # Pass 1: Authoritative document-content signals across all 7 supported types
     if ":20:" in text or ":31c:" in t or ":45a:" in t or "irrevocable documentary credit" in t or "form of documentary credit" in t:
         return "lc", 0.98
     if "letter of credit" in t or "documentary credit" in t or "swift mt700" in t:
         return "lc", 0.95
-    if "lc" in fn or "mt700" in fn:
-        return "lc", 0.85
 
-    # 2. Bill of Lading
-    if "bill of lading" in t or "ocean bill of lading" in t or "multimodal transport document" in t or "shipped on board" in t and "port of loading" in t:
+    if (
+        "bill of lading" in t
+        or "ocean bill of lading" in t
+        or "multimodal transport document" in t
+        or ("shipped on board" in t and "port of loading" in t)
+    ):
         return "bill_of_lading", 0.96
-    if "bl" in fn or "b_l" in fn or "lading" in fn:
-        return "bill_of_lading", 0.88
 
-    # 3. Commercial Invoice
-    if "commercial invoice" in t or "tax invoice" in t or "proforma invoice" in t or "invoice no" in t and ("unit price" in t or "total amount" in t):
+    if (
+        "commercial invoice" in t
+        or "tax invoice" in t
+        or "proforma invoice" in t
+        or ("invoice no" in t and ("unit price" in t or "total amount" in t))
+    ):
         return "commercial_invoice", 0.95
-    if "invoice" in fn or "inv" in fn:
-        return "commercial_invoice", 0.88
 
-    # 4. Packing List
-    if "packing list" in t or "carton no" in t or "gross weight" in t and "net weight" in t and "packages" in t:
+    if "packing list" in t or "carton no" in t or ("gross weight" in t and "net weight" in t and "packages" in t):
         return "packing_list", 0.95
-    if "packing" in fn or "pl" in fn:
-        return "packing_list", 0.88
 
-    # 5. Certificate of Origin
-    if "certificate of origin" in t or "country of origin" in t and "chamber of commerce" in t:
+    if "certificate of origin" in t or ("country of origin" in t and "chamber of commerce" in t):
         return "certificate_of_origin", 0.95
-    if "origin" in fn or "coo" in fn:
-        return "certificate_of_origin", 0.88
 
-    # 6. Insurance Certificate
     if "insurance certificate" in t or "policy of insurance" in t or "institute cargo clauses" in t or "sum insured" in t:
         return "insurance_certificate", 0.95
-    if "insurance" in fn or "policy" in fn:
-        return "insurance_certificate", 0.88
 
-    # 7. Inspection Certificate
-    if "inspection certificate" in t or "certificate of inspection" in t or "quality certificate" in t or "sgs" in t and "conformity" in t:
+    if (
+        "inspection certificate" in t
+        or "certificate of inspection" in t
+        or "quality certificate" in t
+        or ("sgs" in t and "conformity" in t)
+    ):
         return "inspection_certificate", 0.95
-    if "inspection" in fn or "quality" in fn or "sgs" in fn:
+
+    # Pass 2: Token-bounded filename fallback (guards against substrings like 'welcome', 'sample', 'cookbook')
+    if fn_tokens & {"lc", "mt700"} or "letter_of_credit" in stem:
+        return "lc", 0.85
+    if fn_tokens & {"bl", "lading"} or re.search(r"(?:^|[^a-z0-9])b_l(?:$|[^a-z0-9])", stem):
+        return "bill_of_lading", 0.88
+    if fn_tokens & {"invoice", "inv"}:
+        return "commercial_invoice", 0.88
+    if fn_tokens & {"packing", "pl"}:
+        return "packing_list", 0.88
+    if fn_tokens & {"origin", "coo"}:
+        return "certificate_of_origin", 0.88
+    if fn_tokens & {"insurance", "policy"}:
+        return "insurance_certificate", 0.88
+    if fn_tokens & {"inspection", "quality", "sgs"}:
         return "inspection_certificate", 0.88
 
     return "other", 0.30
@@ -208,33 +280,47 @@ def heuristic_extract(doc_type: str, pages: list[PageText]) -> list[dict]:
     if not pages:
         return []
 
-    # Map PageText to PageData structure expected by extractors
-    page_datas = [
-        PageData(
-            page_number=p.page,
-            text=p.text,
-            blocks=getattr(p, "blocks", []),
-            tables=getattr(p, "tables", []),
-            is_scanned=getattr(p, "is_scanned", False),
-            extraction_method=getattr(p, "extraction_method", "pymupdf_text"),
-        )
-        for p in pages
-    ]
-
+    page_datas = _to_page_datas(pages)
     field_results = DocumentExtractionDispatcher.extract_fields(doc_type, page_datas)
 
     out: list[dict] = []
     for f in field_results:
+        norm_src = f.raw_value if f.normalized_value is None else str(f.normalized_value)
+        norm_val = _normalize_for_field(f.field, norm_src)
+        disagreement = f.disagreement_notes if f.disagreement_notes is not None else f.discrepancy_notes
+
+        ev_res = validate_field_evidence(
+            field_name=f.field,
+            raw_value=f.raw_value,
+            normalized_value=norm_val,
+            page_number=f.page,
+            evidence_text=f.evidence_text or "",
+            pages=page_datas,
+            bbox=f.bbox,
+        )
+
+        if f.is_valid is False:
+            validation_status = "invalid"
+        elif f.validation_status is not None:
+            validation_status = f.validation_status
+        else:
+            validation_status = ev_res.status
+
+        evidence_out = ev_res.matched_evidence_text or (f.evidence_text or "")
         out.append({
             "field": f.field,
             "raw_value": f.raw_value,
-            "normalized_value": _normalize_for_field(f.field, str(f.normalized_value or f.raw_value)),
+            "normalized_value": norm_val,
             "confidence": f.confidence,
             "page": f.page,
             "bbox": f.bbox,
-            "evidence_text": f.evidence_text[:500],
-            "verification_status": "pending",
+            "bounding_box": f.bbox,
+            "evidence_text": evidence_out[:500],
+            "extraction_method": f.extraction_method,
             "is_valid": f.is_valid,
+            "validation_status": validation_status,
+            "disagreement_notes": disagreement,
+            "verification_status": "pending",
         })
     return out
 
@@ -255,93 +341,31 @@ _SCHEMA_MAP = {
 
 
 def _llm_call(prompt: str, cfg) -> Optional[str]:
-    import httpx
+    from .model_gateway import GatewayRequest, ProviderCredential, canonical_provider, default_gateway
 
-    prov = (getattr(cfg, "provider", "") or "").lower()
-
-    if prov == "openai":
-        resp = httpx.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {cfg.api_key}"},
-            json={
-                "model": cfg.model or "gpt-4o-mini",
-                "temperature": 0,
-                "response_format": {"type": "json_object"},
-                "messages": [{"role": "user", "content": prompt}],
-            },
-            timeout=60,
-        )
-        resp.raise_for_status()
-        return resp.json()["choices"][0]["message"]["content"]
-
-    if prov == "gemini":
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg.model or 'gemini-1.5-flash'}:generateContent"
-        resp = httpx.post(
-            url,
-            headers={"x-goog-api-key": cfg.api_key},
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
-            },
-            timeout=60,
-        )
-        resp.raise_for_status()
-        return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-
-    if prov in ("anthropic", "claude"):
-        resp = httpx.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={
-                "x-api-key": cfg.api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            },
-            json={
-                "model": cfg.model or "claude-3-5-sonnet-20241022",
-                "max_tokens": 4096,
-                "temperature": 0,
-                "system": "You are a trade finance document extraction engine. Return ONLY valid JSON.",
-                "messages": [{"role": "user", "content": prompt}],
-            },
-            timeout=60,
-        )
-        resp.raise_for_status()
-        parts = resp.json().get("content", [])
-        return "".join(p.get("text", "") for p in parts if p.get("type") == "text")
-
-    if prov == "deepseek":
-        base = getattr(cfg, "base_url", "") or "https://api.deepseek.com/v1"
-        resp = httpx.post(
-            f"{base.rstrip('/')}/chat/completions",
-            headers={"Authorization": f"Bearer {cfg.api_key}"},
-            json={
-                "model": cfg.model or "deepseek-chat",
-                "temperature": 0,
-                "response_format": {"type": "json_object"},
-                "messages": [{"role": "user", "content": prompt}],
-            },
-            timeout=60,
-        )
-        resp.raise_for_status()
-        return resp.json()["choices"][0]["message"]["content"]
-
-    if prov in ("llama", "ollama"):
-        base = getattr(cfg, "base_url", "") or "http://localhost:11434/v1"
-        # Support OpenAI-compatible local endpoints (vLLM / Ollama v1)
-        resp = httpx.post(
-            f"{base.rstrip('/')}/chat/completions",
-            json={
-                "model": cfg.model or "llama3.1",
-                "temperature": 0,
-                "response_format": {"type": "json_object"},
-                "messages": [{"role": "user", "content": prompt}],
-            },
-            timeout=60,
-        )
-        resp.raise_for_status()
-        return resp.json()["choices"][0]["message"]["content"]
-
-    return None
+    prov = canonical_provider(getattr(cfg, "provider", "") or "")
+    if not prov:
+        return None
+    cred = ProviderCredential(
+        provider=prov,
+        model=getattr(cfg, "model", "") or "",
+        api_key=getattr(cfg, "api_key", "") or "",
+        base_url=getattr(cfg, "base_url", "") or "",
+        source=getattr(cfg, "source", "environment") or "environment",
+        is_local=prov == "llama",
+    )
+    if not cred.configured:
+        return None
+    req = GatewayRequest(
+        organization_id="",
+        task_type="extraction",
+        prompt=prompt,
+        timeout_seconds=60.0,
+    )
+    res = default_gateway.execute(req, explicit_cred=cred)
+    if not res.ok:
+        raise RuntimeError(res.error or f"LLM provider {prov} failed")
+    return res.text
 
 
 def llm_extract(doc_type: str, pages: list[PageText], filename: str, config=None) -> list[dict]:
@@ -372,33 +396,32 @@ Document text:
 
         # Validate through Pydantic
         validated_obj = schema_cls.model_validate(data)
+        page_datas = _to_page_datas(pages)
         out = []
 
         for field_name, value in validated_obj.model_dump().items():
             if value is None or value == "" or value == []:
                 continue
             str_val = str(value).strip()
-            # Verify evidence grounding: must exist as a substring in the document text
-            val_probe = str_val[:20].lower()
-            if val_probe not in full_text.lower():
+            norm_val = _normalize_for_field(field_name, str_val)
+            grounded = ground_value_in_pages(field_name, str_val, page_datas, normalized_value=norm_val)
+            if not grounded:
                 continue  # Discard ungrounded hallucination
-
-            # Find page where text appears
-            page_no = 1
-            for p in pages:
-                if val_probe in p.text.lower():
-                    page_no = p.page
-                    break
 
             out.append({
                 "field": field_name,
                 "raw_value": str_val,
-                "normalized_value": _normalize_for_field(field_name, str_val),
-                "confidence": 0.85,
-                "page": page_no,
-                "evidence_text": str_val[:500],
-                "verification_status": "pending",
+                "normalized_value": norm_val,
+                "confidence": 0.85 if grounded.status == "verified" else 0.65,
+                "page": grounded.matched_page,
+                "bbox": grounded.matched_bbox,
+                "bounding_box": grounded.matched_bbox,
+                "evidence_text": grounded.matched_evidence_text[:500],
+                "verification_status": "pending" if grounded.status == "verified" else "needs_review",
                 "extraction_method": "llm_grounded",
+                "is_valid": None,
+                "validation_status": grounded.status,
+                "disagreement_notes": grounded.reason,
             })
         return out
     except Exception as e:
@@ -408,19 +431,20 @@ Document text:
 
 def _normalize_for_field(field_name: str, value: str) -> str:
     if field_name in ("issue_date", "expiry_date", "latest_shipment_date", "invoice_date", "packing_list_date", "shipped_on_board_date", "effective_date", "inspection_date"):
-        return normalize_date(value) or value
+        return parse_date_value(value) or value
     if field_name in ("currency",):
         return normalize_currency(value)
-    if field_name in ("applicant", "beneficiary", "exporter", "buyer", "shipper", "consignee", "notify_party", "insured_party", "inspection_agency"):
+    if field_name in ("applicant", "beneficiary", "exporter", "buyer", "shipper", "consignee", "notify_party", "insured_party", "inspection_agency", "issuing_bank", "advising_bank", "issuing_authority", "carrier"):
         return normalize_name(value)
     if field_name in ("port_of_loading", "port_of_discharge", "place_of_delivery", "place_of_receipt"):
         return normalize_port(value)
     if field_name in ("goods_description", "goods_inspected"):
         return normalize_goods(value)
-    if field_name in ("lc_number", "lc_reference", "invoice_number", "bl_number", "packing_list_number", "certificate_number", "policy_number"):
+    if field_name in ("lc_number", "lc_reference", "invoice_number", "invoice_reference", "po_reference", "bl_number", "packing_list_number", "certificate_number", "policy_number"):
         return normalize_lc_reference(value)
-    if field_name in ("amount", "total_amount", "insured_amount", "unit_price", "gross_weight", "net_weight", "carton_count"):
-        return str(parse_amount(value) or value)
+    if field_name in ("amount", "total_amount", "insured_amount", "unit_price", "subtotal", "freight", "insurance", "discount", "tax", "coverage_percentage", "gross_weight", "net_weight", "carton_count", "total_cartons"):
+        amt = parse_amount(value)
+        return str(amt) if amt is not None else value
     return value
 
 
@@ -444,7 +468,10 @@ def merge_extractions(heuristic: list[dict], llm: list[dict]) -> list[dict]:
             else:
                 # Disagreement detected: preserve deterministic value, flag for review
                 det["verification_status"] = "needs_review"
-                det["disagreement_notes"] = f"LLM proposed '{f.get('raw_value')}' vs deterministic '{det.get('raw_value')}'"
+                det["validation_status"] = "needs_review"
+                note = f"LLM proposed '{f.get('raw_value')}' vs deterministic '{det.get('raw_value')}'"
+                existing_note = det.get("disagreement_notes")
+                det["disagreement_notes"] = f"{existing_note}; {note}" if existing_note else note
         else:
             # New field found by LLM and verified against text
             merged[fname] = dict(f)

@@ -1,13 +1,13 @@
 """Docs service providing YC Pitch Deck content, technical whitepaper specifications, live telemetry, and visibility scheduling."""
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
 from ..models import (
     Audit,
-    Document,
     DocsConfiguration,
+    Document,
     ExtractedField,
     Finding,
     FindingInvestigation,
@@ -245,12 +245,13 @@ def extract_live_system_telemetry(db: Session) -> Dict[str, Any]:
     passed_rules = db.query(RuleEvaluation).filter(RuleEvaluation.result == "pass").count()
     rule_pass_rate = round((passed_rules / rule_evals * 100), 1) if rule_evals > 0 else 94.2
 
-    # Average confidence calculation
+    # Average confidence calculation across valid numeric AI runs only (never coerce None -> 0 or fabricate 0.95)
     investigations = db.query(FindingInvestigation).all()
+    scored_confs = [i.confidence_score for i in investigations if i.confidence_score is not None]
     avg_confidence = (
-        round(sum(i.confidence_score or 0 for i in investigations) / len(investigations), 2)
-        if investigations
-        else 0.95
+        round(sum(scored_confs) / len(scored_confs), 2)
+        if scored_confs
+        else None
     )
 
     return {
