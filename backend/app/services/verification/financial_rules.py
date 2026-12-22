@@ -1,205 +1,230 @@
-# ==============================================================================
-# PROPRIETARY & CONFIDENTIAL — TRADELOOM INTELLECTUAL PROPERTY
-# Copyright (c) 2026 Sreyas Chowhan. All Rights Reserved.
-# Strictly licensed for evaluation/judging purposes only under TradeLoom License.
-# Commercial extraction, reverse engineering, or redistribution is prohibited.
-# ==============================================================================
-"""Financial rules: currency, amount, tolerance, quantity, and weight arithmetic."""
+"""Canonical deterministic financial rules: currency, amount, tolerance, quantity, and weight arithmetic."""
+import re
 from decimal import Decimal
 
-from ..normalization import parse_amount, parse_quantity
+from ..normalization import normalize_currency
 from .context import (
     RESULT_DISCREPANCY,
     RESULT_INSUFFICIENT,
     RESULT_NA,
     RESULT_PASS,
+    RESULT_REVIEW,
     CheckOutcome,
     ComparisonContext,
-    EvidenceRef,
 )
+
+DISCRETE_UNITS = {
+    "pcs", "pc", "piece", "pieces", "unit", "units", "carton", "cartons",
+    "set", "sets", "pair", "pairs", "dozen", "dozens", "pkg", "pkgs", "package", "packages",
+}
+
+
+def parse_lc_tolerance_ratio(ctx: ComparisonContext) -> Decimal:
+    """Parse LC percentage tolerance (e.g. '5/5', '+/- 5%', '2.5%') as a Decimal ratio."""
+    f = ctx.get("lc", "tolerance")
+    if not f:
+        return Decimal("0")
+    raw = f.normalized or f.raw or ""
+    m = re.search(r"(\d+(?:\.\d+)?)", raw)
+    if not m:
+        return Decimal("0")
+    return Decimal(m.group(1)) / Decimal("100")
 
 
 def check_invoice_currency_vs_lc(ctx: ComparisonContext) -> CheckOutcome:
+    if "lc" not in ctx.docs or "commercial_invoice" not in ctx.docs:
+        return CheckOutcome(RESULT_NA, difference="Requires both LC and Commercial Invoice.")
     lc_c = ctx.get("lc", "currency")
     inv_c = ctx.get("commercial_invoice", "currency")
     if not lc_c or not inv_c:
-        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Extract or enter currency on both documents.")
-    ev = [
-        EvidenceRef(lc_c.document_id, lc_c.filename, lc_c.page, lc_c.evidence_text, "currency"),
-        EvidenceRef(inv_c.document_id, inv_c.filename, inv_c.page, inv_c.evidence_text, "currency"),
-    ]
-    if lc_c.normalized == inv_c.normalized:
-        return CheckOutcome(RESULT_PASS, expected=lc_c.normalized, actual=inv_c.normalized, evidence=ev)
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify the currency on both LC and Commercial Invoice.")
+
+    lc_norm = normalize_currency(lc_c.normalized or lc_c.raw)
+    inv_norm = normalize_currency(inv_c.normalized or inv_c.raw)
+    if not lc_norm or not inv_norm:
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify the currency on both LC and Commercial Invoice.")
+
+    ev = ctx.ev("commercial_invoice", "currency") + ctx.ev("lc", "currency")
+    if lc_norm == inv_norm:
+        return CheckOutcome(RESULT_PASS, expected=lc_norm, actual=inv_norm, difference="0", evidence=ev)
     return CheckOutcome(
         RESULT_DISCREPANCY,
-        expected=lc_c.normalized,
-        actual=inv_c.normalized,
-        difference=f"Invoice in {inv_c.normalized}, LC requires {lc_c.normalized}.",
-        suggested_action="Reissue commercial invoice in the currency stipulated in LC field 32B.",
-        evidence=ev,
-    )
-
-
-def check_invoice_amount_vs_lc(ctx: ComparisonContext) -> CheckOutcome:
-    lc_a = ctx.get("lc", "amount")
-    inv_a = ctx.get("commercial_invoice", "total_amount") or ctx.get("commercial_invoice", "amount")
-    if not lc_a or not inv_a:
-        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Ensure total amount is extracted on both LC and Invoice.")
-
-    lc_val = parse_amount(lc_a.raw) or parse_amount(lc_a.normalized)
-    inv_val = parse_amount(inv_a.raw) or parse_amount(inv_a.normalized)
-    if lc_val is None or inv_val is None:
-        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Could not parse amounts numerically.")
-
-    ev = [
-        EvidenceRef(lc_a.document_id, lc_a.filename, lc_a.page, lc_a.evidence_text, "amount"),
-        EvidenceRef(inv_a.document_id, inv_a.filename, inv_a.page, inv_a.evidence_text, "amount"),
-    ]
-
-    # Check LC tolerance field 39A (e.g. "05/05" -> 5%)
-    tol_field = ctx.get("lc", "tolerance")
-    max_pct = Decimal("0.0")
-    if tol_field and tol_field.raw:
-        import re
-        m = re.search(r"(\d+)(?:\s*/\s*(\d+))?", tol_field.raw)
-        if m:
-            max_pct = Decimal(m.group(1)) / Decimal(100)
-
-    max_allowed = lc_val * (Decimal(1) + max_pct)
-    if inv_val <= max_allowed:
-        return CheckOutcome(RESULT_PASS, expected=f"<= {max_allowed}", actual=str(inv_val), evidence=ev)
-
-    excess = inv_val - max_allowed
-    return CheckOutcome(
-        RESULT_DISCREPANCY,
-        expected=f"<= {max_allowed} (LC: {lc_val} + {max_pct*100}% tolerance)",
-        actual=str(inv_val),
-        difference=f"Invoice exceeds allowed LC amount by {excess}.",
-        suggested_action="Reduce invoice total or seek LC amendment increasing credit amount.",
+        expected=lc_norm,
+        actual=inv_norm,
+        difference=f"Invoice in {inv_norm}, LC requires {lc_norm}.",
+        suggested_action="Re-issue the commercial invoice in the LC currency, or obtain an LC amendment from the issuing bank.",
         severity="high",
         evidence=ev,
     )
 
 
+def check_invoice_amount_vs_lc(ctx: ComparisonContext) -> CheckOutcome:
+    if "lc" not in ctx.docs or "commercial_invoice" not in ctx.docs:
+        return CheckOutcome(RESULT_NA, difference="Requires both LC and Commercial Invoice.")
+    inv_amt = ctx.num("commercial_invoice", "total_amount")
+    if inv_amt is None:
+        inv_amt = ctx.num("commercial_invoice", "amount")
+    lc_amt = ctx.num("lc", "amount")
+    if inv_amt is None or lc_amt is None:
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Locate and verify total amounts on both LC and Commercial Invoice.")
+
+    tol = parse_lc_tolerance_ratio(ctx)
+    limit = lc_amt * (Decimal("1") + tol)
+    ev = ctx.ev("commercial_invoice", "total_amount") + ctx.ev("lc", "amount")
+    expected = f"<= {limit:,.2f} (LC {lc_amt:,.2f} +{tol * 100:.1f}% tol)"
+    if inv_amt > limit:
+        diff = inv_amt - limit
+        return CheckOutcome(
+            RESULT_DISCREPANCY,
+            expected=f"<= {limit:,.2f}",
+            actual=f"{inv_amt:,.2f}",
+            difference=f"Invoice exceeds allowed LC amount by {diff:,.2f} ({(diff / lc_amt * 100):.1f}% over limit).",
+            suggested_action="Request an LC amendment for the higher amount before presentation, or reduce the invoice amount to fit the credit.",
+            severity="high",
+            evidence=ev,
+        )
+    return CheckOutcome(RESULT_PASS, expected=expected, actual=f"{inv_amt:,.2f}", difference="within tolerance", evidence=ev)
+
+
 def check_quantity_invoice_vs_lc(ctx: ComparisonContext) -> CheckOutcome:
-    lc_q = ctx.get("lc", "quantity")
-    inv_q = ctx.get("commercial_invoice", "quantity")
-    if not lc_q or not inv_q:
-        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify quantity is extracted on both documents.")
+    if "lc" not in ctx.docs or "commercial_invoice" not in ctx.docs:
+        return CheckOutcome(RESULT_NA, difference="Requires both LC and Commercial Invoice.")
+    inv_q, inv_u = ctx.qty("commercial_invoice", "quantity")
+    lc_q, lc_u = ctx.qty("lc", "quantity")
+    if inv_q is None or lc_q is None:
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify quantities manually on both LC and Commercial Invoice.")
 
-    l_qty, l_unit = parse_quantity(lc_q.raw)
-    i_qty, i_unit = parse_quantity(inv_q.raw)
-    if l_qty is None or i_qty is None:
-        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Could not parse numeric quantity.")
+    lc_tol = parse_lc_tolerance_ratio(ctx)
+    unit_str = (lc_u or inv_u or "").lower().strip()
+    is_discrete = any(d == unit_str or unit_str.startswith(d) for d in DISCRETE_UNITS)
 
-    ev = [
-        EvidenceRef(lc_q.document_id, lc_q.filename, lc_q.page, lc_q.evidence_text, "quantity"),
-        EvidenceRef(inv_q.document_id, inv_q.filename, inv_q.page, inv_q.evidence_text, "quantity"),
-    ]
+    if lc_tol > 0:
+        tol = lc_tol
+    elif is_discrete:
+        # UCP 600 Art. 30(b): discrete packing units / individual items do NOT get the 5% default tolerance.
+        tol = Decimal("0")
+    else:
+        tol = Decimal("0.05")
 
-    # UCP 600 Art 30b: 5% tolerance unless strictly forbidden
-    tol = l_qty * Decimal("0.05")
-    if (l_qty - tol) <= i_qty <= (l_qty + tol):
-        return CheckOutcome(RESULT_PASS, expected=f"{l_qty} ±5%", actual=f"{i_qty} {i_unit}", evidence=ev)
+    ev = ctx.ev("commercial_invoice", "quantity") + ctx.ev("lc", "quantity")
+    if inv_u and lc_u and inv_u != lc_u:
+        return CheckOutcome(
+            RESULT_REVIEW,
+            expected=f"{lc_q} {lc_u}",
+            actual=f"{inv_q} {inv_u}",
+            difference="Units differ between invoice and LC",
+            suggested_action="Confirm both documents express quantities in the same unit of measure.",
+            severity="medium",
+            evidence=ev,
+        )
 
-    diff = i_qty - l_qty
+    delta = abs(inv_q - lc_q) / lc_q if lc_q else Decimal("0")
+    if delta <= tol:
+        tol_desc = (
+            f"{delta * 100:.1f}% within tolerance (tol: {tol * 100:.0f}%)"
+            if tol > 0
+            else "exact match (0% tolerance for discrete items per UCP 600 Art. 30(b))"
+        )
+        return CheckOutcome(RESULT_PASS, expected=f"{lc_q}", actual=f"{inv_q}", difference=tol_desc, evidence=ev)
+
     return CheckOutcome(
         RESULT_DISCREPANCY,
-        expected=f"{l_qty} (allowed: {l_qty - tol} .. {l_qty + tol})",
-        actual=f"{i_qty} {i_unit}",
-        difference=f"Quantity differs by {diff} from LC specified quantity.",
-        suggested_action="Ensure invoiced quantity complies with LC limits or obtain amendment.",
+        expected=f"{lc_q}",
+        actual=f"{inv_q}",
+        difference=(
+            f"Quantity differs by {delta * 100:.1f}% ({'+' if inv_q > lc_q else '-'}{abs(inv_q - lc_q)})"
+            + (" — discrete units permit 0% tolerance under UCP 600 Art. 30(b)" if is_discrete and lc_tol == 0 else "")
+        ),
+        suggested_action="Check whether the LC permits quantity tolerance; otherwise amend the LC or align quantities.",
         severity="high",
         evidence=ev,
     )
 
 
 def check_quantity_invoice_vs_packing_list(ctx: ComparisonContext) -> CheckOutcome:
-    inv_q = ctx.get("commercial_invoice", "quantity")
-    pl_q = ctx.get("packing_list", "quantity") or ctx.get("packing_list", "total_quantity")
-    if not inv_q or not pl_q:
-        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify quantity on invoice and packing list.")
+    if "commercial_invoice" not in ctx.docs or "packing_list" not in ctx.docs:
+        return CheckOutcome(RESULT_NA, difference="Requires both Commercial Invoice and Packing List.")
+    inv_q, inv_u = ctx.qty("commercial_invoice", "quantity")
+    pl_field = "total_quantity" if ctx.get("packing_list", "total_quantity") else "quantity"
+    pl_q, pl_u = ctx.qty("packing_list", pl_field)
+    if inv_q is None or pl_q is None:
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify invoice and packing list quantities manually.")
 
-    i_qty, _ = parse_quantity(inv_q.raw)
-    p_qty, _ = parse_quantity(pl_q.raw)
-    if i_qty is None or p_qty is None:
-        return CheckOutcome(RESULT_INSUFFICIENT)
-
-    ev = [
-        EvidenceRef(inv_q.document_id, inv_q.filename, inv_q.page, inv_q.evidence_text, "quantity"),
-        EvidenceRef(pl_q.document_id, pl_q.filename, pl_q.page, pl_q.evidence_text, "quantity"),
-    ]
-    if i_qty == p_qty:
-        return CheckOutcome(RESULT_PASS, expected=str(i_qty), actual=str(p_qty), evidence=ev)
+    ev = ctx.ev("commercial_invoice", "quantity") + ctx.ev("packing_list", pl_field)
+    if inv_u and pl_u and inv_u != pl_u:
+        return CheckOutcome(
+            RESULT_REVIEW,
+            expected=f"{pl_q} {pl_u}",
+            actual=f"{inv_q} {inv_u}",
+            difference="Quantity units differ between invoice and packing list",
+            suggested_action="Verify unit consistency between Commercial Invoice and Packing List.",
+            severity="medium",
+            evidence=ev,
+        )
+    if inv_q == pl_q:
+        return CheckOutcome(RESULT_PASS, expected=str(pl_q), actual=str(inv_q), difference="0", evidence=ev)
     return CheckOutcome(
         RESULT_DISCREPANCY,
-        expected=str(i_qty),
-        actual=str(p_qty),
-        difference=f"Invoice shows {i_qty}, Packing List shows {p_qty}.",
-        suggested_action="Align total quantity between Commercial Invoice and Packing List.",
+        expected=str(pl_q),
+        actual=str(inv_q),
+        difference=f"Quantity mismatch: invoice {inv_q} vs packing list {pl_q} (difference {abs(inv_q - pl_q)})",
+        suggested_action="Correct the invoice or packing list so quantities correspond exactly.",
         severity="high",
         evidence=ev,
     )
 
 
 def check_gross_vs_net_weight(ctx: ComparisonContext) -> CheckOutcome:
-    gw = ctx.get("packing_list", "gross_weight") or ctx.get("commercial_invoice", "gross_weight")
-    nw = ctx.get("packing_list", "net_weight") or ctx.get("commercial_invoice", "net_weight")
-    if not gw or not nw:
-        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Weight data missing.")
-
-    gw_val, _ = parse_quantity(gw.raw)
-    nw_val, _ = parse_quantity(nw.raw)
-    if gw_val is None or nw_val is None:
-        return CheckOutcome(RESULT_INSUFFICIENT)
-
-    ev = [
-        EvidenceRef(gw.document_id, gw.filename, gw.page, gw.evidence_text, "gross_weight"),
-        EvidenceRef(nw.document_id, nw.filename, nw.page, nw.evidence_text, "net_weight"),
-    ]
-    if gw_val >= nw_val:
-        return CheckOutcome(RESULT_PASS, expected=f">= {nw_val}", actual=str(gw_val), evidence=ev)
+    if "packing_list" not in ctx.docs:
+        return CheckOutcome(RESULT_NA, difference="Packing List not present in presentation.")
+    gross, net = ctx.num("packing_list", "gross_weight"), ctx.num("packing_list", "net_weight")
+    if gross is None or net is None:
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify gross and net weights on the packing list.")
+    ev = ctx.ev("packing_list", "gross_weight") + ctx.ev("packing_list", "net_weight")
+    if gross >= net:
+        return CheckOutcome(RESULT_PASS, expected=f"gross >= net ({net})", actual=str(gross), difference="consistent", evidence=ev)
     return CheckOutcome(
         RESULT_DISCREPANCY,
-        expected=f"Gross weight >= Net weight ({nw_val})",
-        actual=str(gw_val),
-        difference=f"Gross weight ({gw_val}) is less than net weight ({nw_val}).",
-        suggested_action="Correct weight breakdown on packing list.",
+        expected=f"gross >= net ({net})",
+        actual=f"gross {gross} < net {net}",
+        difference="Gross weight is lower than net weight — physically inconsistent.",
+        suggested_action="Recalculate gross/net weights; the packing list must be corrected before presentation.",
         severity="high",
         evidence=ev,
     )
 
 
 def check_invoice_arithmetic(ctx: ComparisonContext) -> CheckOutcome:
-    inv = ctx.docs.get("commercial_invoice")
-    if not inv:
-        return CheckOutcome(RESULT_NA)
-    tot = ctx.get("commercial_invoice", "total_amount")
-    qty = ctx.get("commercial_invoice", "quantity")
-    price = ctx.get("commercial_invoice", "unit_price")
-    if not tot or not qty or not price:
-        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Invoice fields for math verification not present.")
-
-    t_val = parse_amount(tot.raw)
-    q_val, _ = parse_quantity(qty.raw)
-    p_val = parse_amount(price.raw)
-    if t_val is None or q_val is None or p_val is None:
-        return CheckOutcome(RESULT_INSUFFICIENT)
-
-    expected = (q_val * p_val).quantize(Decimal("0.01"))
-    ev = [
-        EvidenceRef(tot.document_id, tot.filename, tot.page, tot.evidence_text, "total_amount"),
-        EvidenceRef(qty.document_id, qty.filename, qty.page, qty.evidence_text, "quantity"),
-        EvidenceRef(price.document_id, price.filename, price.page, price.evidence_text, "unit_price"),
-    ]
-    if abs(t_val - expected) <= Decimal("0.05"):
-        return CheckOutcome(RESULT_PASS, expected=str(expected), actual=str(t_val), evidence=ev)
+    if "commercial_invoice" not in ctx.docs:
+        return CheckOutcome(RESULT_NA, difference="Commercial Invoice not present in presentation.")
+    qty, _ = ctx.qty("commercial_invoice", "quantity")
+    unit = ctx.num("commercial_invoice", "unit_price")
+    total = ctx.num("commercial_invoice", "total_amount")
+    if qty is None or unit is None or total is None:
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify unit price x quantity = total manually.")
+    expected = (qty * unit).quantize(Decimal("0.01"))
+    if expected == 0:
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Invoice quantity x unit price resolved to zero.")
+    ev = (
+        ctx.ev("commercial_invoice", "quantity")
+        + ctx.ev("commercial_invoice", "unit_price")
+        + ctx.ev("commercial_invoice", "total_amount")
+    )
+    delta = abs(total - expected) / expected
+    if delta <= Decimal("0.005"):
+        return CheckOutcome(
+            RESULT_PASS,
+            expected=str(expected),
+            actual=str(total),
+            difference=f"arithmetic consistent ({delta * 100:.2f}%)",
+            evidence=ev,
+        )
     return CheckOutcome(
         RESULT_DISCREPANCY,
-        expected=str(expected),
-        actual=str(t_val),
-        difference=f"Quantity ({q_val}) * Unit Price ({p_val}) = {expected}, but Total is {t_val}.",
-        suggested_action="Correct arithmetic calculation on invoice.",
-        severity="high",
+        expected=f"{expected:,.2f}",
+        actual=f"{total:,.2f}",
+        difference=f"Unit price x quantity = {expected:,.2f}, invoice total is {total:,.2f} (delta {delta * 100:.1f}%)",
+        suggested_action="Recalculate the invoice line extensions and total; arithmetic errors are routinely refused.",
+        severity="medium",
         evidence=ev,
     )

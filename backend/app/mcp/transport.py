@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 
+from ..config import get_settings
 from .server import mcp_server
 
 logger = logging.getLogger("tradeloom.mcp.transport")
@@ -16,18 +17,31 @@ _streamable_app_instance: Optional[Starlette] = None
 _sse_app_instance: Optional[Starlette] = None
 
 
-def get_mcp_streamable_http_app() -> Starlette:
-    """Create or return the cached Streamable HTTP Starlette application for remote MCP clients."""
-    global _streamable_app_instance
-    if _streamable_app_instance is None:
-        security_settings = TransportSecuritySettings(
+def _build_transport_security() -> TransportSecuritySettings:
+    settings = get_settings()
+    enable_protection = settings.MCP_ENABLE_DNS_REBINDING_PROTECTION or settings.is_production
+    allowed_hosts = [h.strip() for h in settings.MCP_ALLOWED_HOSTS.split(",") if h.strip()] or ["localhost", "127.0.0.1"]
+    allowed_origins = [o.strip() for o in settings.MCP_ALLOWED_ORIGINS.split(",") if o.strip()] or ["http://localhost:3000"]
+    if not enable_protection:
+        return TransportSecuritySettings(
             enable_dns_rebinding_protection=False,
             allowed_hosts=["*"],
             allowed_origins=["*"],
         )
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=allowed_hosts,
+        allowed_origins=allowed_origins,
+    )
+
+
+def get_mcp_streamable_http_app() -> Starlette:
+    """Create or return the cached Streamable HTTP Starlette application for remote MCP clients."""
+    global _streamable_app_instance
+    if _streamable_app_instance is None:
         _streamable_app_instance = mcp_server.streamable_http_app(
             streamable_http_path="/",
-            transport_security=security_settings,
+            transport_security=_build_transport_security(),
         )
     return _streamable_app_instance
 
@@ -36,12 +50,7 @@ def get_mcp_sse_app() -> Starlette:
     """Create or return the cached SSE Starlette application for legacy streaming MCP clients."""
     global _sse_app_instance
     if _sse_app_instance is None:
-        security_settings = TransportSecuritySettings(
-            enable_dns_rebinding_protection=False,
-            allowed_hosts=["*"],
-            allowed_origins=["*"],
-        )
-        _sse_app_instance = mcp_server.sse_app(transport_security=security_settings)
+        _sse_app_instance = mcp_server.sse_app(transport_security=_build_transport_security())
     return _sse_app_instance
 
 

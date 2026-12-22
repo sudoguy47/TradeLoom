@@ -35,6 +35,7 @@ UNIT_ALIASES = {
 _COMPANY_SUFFIXES = [
     "limited", "ltd", "ltd.", "co.", "co", "company", "llc", "inc", "incorporated",
     "corp", "corporation", "gmbh", "pvt", "private", "pte", "s.a.", "sa", "ag", "kg", "llp",
+    "messrs", "mr", "ms",
 ]
 
 

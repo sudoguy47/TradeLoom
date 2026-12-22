@@ -1,14 +1,18 @@
 """Authentication: register, login, refresh, logout, forgot/reset password, me."""
+import hashlib
+import logging
 import re
-import time
+import secrets
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
 from ..database import get_db
 from ..deps import get_current_user, rate_limit
-from ..models import AuditEvent, Organization, OrganizationMember, User
+from ..models import AuditEvent, Organization, OrganizationMember, PasswordResetToken, User
 from ..security import (
     create_access_token,
     create_refresh_token,
@@ -17,9 +21,16 @@ from ..security import (
     verify_password,
 )
 
+logger = logging.getLogger("tradeloom.auth")
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
-_reset_tokens: dict[str, tuple[str, float]] = {}  # token -> (user_id, expiry)
+
+def _hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
 class RegisterRequest(BaseModel):
@@ -131,30 +142,51 @@ def logout(user: User = Depends(get_current_user)):
 def forgot_password(payload: ForgotRequest, db: Session = Depends(get_db)):
     rate_limit(f"forgot:{payload.email.lower()}", 5, 300)
     user = db.query(User).filter(User.email == payload.email.lower()).first()
-    response = {"ok": True, "message": "If an account exists for that email, reset instructions have been issued."}
-    if user:
-        import secrets
-        token = secrets.token_urlsafe(32)
-        _reset_tokens[token] = (user.id, time.time() + 1800)
-        # Development delivery channel: printed to server log. Wire SMTP/SES in production.
-        print(f"[TradeLoom] Password reset token for {user.email}: {token}")
-        from ..config import get_settings
-        if get_settings().ENVIRONMENT == "development":
-            response["dev_reset_token"] = token
+    response: dict = {"ok": True, "message": "If an account exists for that email, reset instructions have been issued."}
+    if user and user.is_active:
+        now = datetime.now(timezone.utc)
+        # Invalidate prior unused reset tokens for this user
+        (
+            db.query(PasswordResetToken)
+            .filter(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
+            .update({"used_at": now}, synchronize_session=False)
+        )
+        raw_token = secrets.token_urlsafe(32)
+        db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=_hash_reset_token(raw_token),
+                expires_at=now + timedelta(minutes=30),
+            )
+        )
+        db.commit()
+        logger.info("Password reset token issued for user_id=%s", user.id)
+        settings = get_settings()
+        if (settings.ENVIRONMENT or "").strip().lower() == "development":
+            response["dev_reset_token"] = raw_token
     return response
 
 
 @router.post("/reset-password")
 def reset_password(payload: ResetRequest, db: Session = Depends(get_db)):
-    entry = _reset_tokens.get(payload.token)
-    if not entry or entry[1] < time.time():
+    now = datetime.now(timezone.utc)
+    token_hash = _hash_reset_token(payload.token.strip())
+    rec = (
+        db.query(PasswordResetToken)
+        .filter(
+            PasswordResetToken.token_hash == token_hash,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .first()
+    )
+    if not rec or _as_utc(rec.expires_at) < now:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Reset token is invalid or expired.")
-    user = db.get(User, entry[0])
-    if not user:
+    user = db.get(User, rec.user_id)
+    if not user or not user.is_active:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Reset token is invalid.")
     user.password_hash = hash_password(payload.new_password)
+    rec.used_at = now
     db.commit()
-    _reset_tokens.pop(payload.token, None)
     return {"ok": True, "message": "Password updated. You can sign in now."}
 
 

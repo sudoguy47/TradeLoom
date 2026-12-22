@@ -5,7 +5,6 @@ from typing import Any, Mapping, Optional, Tuple
 from sqlalchemy.orm import Session
 
 from ..deps import (
-    ROLE_RANK,
     get_user_org_membership,
     verify_audit_access,
     verify_finding_access,
@@ -109,10 +108,11 @@ def verify_mcp_audit(
     user: User,
     audit_id: str,
     min_role: Optional[str] = None,
+    expected_org_id: Optional[str] = None,
 ) -> Tuple[Audit, OrganizationMember]:
     """Verify audit exists and belongs strictly to user's authorized organization."""
     try:
-        return verify_audit_access(db, user, audit_id, min_role=min_role)
+        audit, membership = verify_audit_access(db, user, audit_id, min_role=min_role)
     except Exception as exc:
         detail = getattr(exc, "detail", str(exc))
         status_code = getattr(exc, "status_code", 400)
@@ -122,16 +122,21 @@ def verify_mcp_audit(
             raise MCPAuthorizationError(f"Insufficient permissions for audit '{audit_id}': {detail}") from exc
         raise MCPAuthorizationError(f"Access error for audit '{audit_id}': {detail}") from exc
 
+    if expected_org_id and audit.organization_id != expected_org_id:
+        raise MCPResourceNotFoundError(f"Audit '{audit_id}' not found or access denied.")
+    return audit, membership
+
 
 def verify_mcp_finding(
     db: Session,
     user: User,
     finding_id: str,
     min_role: Optional[str] = None,
+    expected_org_id: Optional[str] = None,
 ) -> Tuple[Finding, Audit, OrganizationMember]:
     """Verify finding exists and belongs strictly to user's authorized organization."""
     try:
-        return verify_finding_access(db, user, finding_id, min_role=min_role)
+        finding, audit, membership = verify_finding_access(db, user, finding_id, min_role=min_role)
     except Exception as exc:
         detail = getattr(exc, "detail", str(exc))
         status_code = getattr(exc, "status_code", 400)
@@ -140,6 +145,10 @@ def verify_mcp_finding(
         elif status_code == 403 or "insufficient" in str(detail).lower():
             raise MCPAuthorizationError(f"Insufficient permissions for finding '{finding_id}': {detail}") from exc
         raise MCPAuthorizationError(f"Access error for finding '{finding_id}': {detail}") from exc
+
+    if expected_org_id and audit.organization_id != expected_org_id:
+        raise MCPResourceNotFoundError(f"Finding '{finding_id}' not found or access denied.")
+    return finding, audit, membership
 
 
 def log_mcp_tool_call(

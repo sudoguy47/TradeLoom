@@ -1,15 +1,55 @@
-"""MCP tools package exports."""
-from .audit_tools import get_audit_status_impl, get_verification_report_impl
+from .audit_tools import (
+    compare_audits_impl,
+    create_audit_revision_impl,
+    generate_audit_report_impl,
+    get_audit_status_impl,
+    get_document_metadata_impl,
+    get_risk_summary_impl,
+    get_verification_report_impl,
+    start_document_audit_impl,
+)
 from .finding_tools import (
+    draft_correction_impl,
     get_audit_findings_impl,
     get_finding_details_impl,
+    get_investigation_history_impl,
     investigate_finding_impl,
+    investigate_multiple_findings_impl,
+    request_human_approval_impl,
+    trigger_approved_notification_impl,
+    validate_correction_impl,
+)
+from .workflow_tools import (
+    cancel_eligible_workflow_impl,
+    get_pending_approvals_impl,
+    get_workflow_history_impl,
+    get_workflow_status_impl,
+    retry_failed_stage_impl,
+    start_audit_workflow_impl,
 )
 
 __all__ = [
-    "get_audit_status_impl",
-    "get_verification_report_impl",
+    "cancel_eligible_workflow_impl",
+    "compare_audits_impl",
+    "create_audit_revision_impl",
+    "draft_correction_impl",
+    "generate_audit_report_impl",
     "get_audit_findings_impl",
+    "get_audit_status_impl",
+    "get_document_metadata_impl",
     "get_finding_details_impl",
+    "get_investigation_history_impl",
+    "get_pending_approvals_impl",
+    "get_risk_summary_impl",
+    "get_verification_report_impl",
+    "get_workflow_history_impl",
+    "get_workflow_status_impl",
     "investigate_finding_impl",
+    "investigate_multiple_findings_impl",
+    "request_human_approval_impl",
+    "retry_failed_stage_impl",
+    "start_audit_workflow_impl",
+    "start_document_audit_impl",
+    "trigger_approved_notification_impl",
+    "validate_correction_impl",
 ]

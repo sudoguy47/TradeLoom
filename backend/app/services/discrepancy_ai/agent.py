@@ -10,7 +10,7 @@ Uses typed dependencies (InvestigationDeps), dynamic tool-calling for regulatory
 and cross-document evidence lookup, and validates structured DiscrepancyInvestigationResult.
 """
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from pydantic_ai import Agent, RunContext
 from sqlalchemy.orm import Session
@@ -115,8 +115,13 @@ def get_cross_document_evidence(ctx: RunContext[InvestigationDeps], field_name: 
             "field": field_rec.field,
             "raw_value": field_rec.raw_value,
             "normalized_value": field_rec.normalized_value,
-            "page": field_rec.page or 1,
+            "page": field_rec.page,
             "evidence_text": field_rec.evidence_text or "",
+            "bounding_box": field_rec.bounding_box,
+            "extraction_method": field_rec.extraction_method,
+            "is_valid": field_rec.is_valid,
+            "validation_status": field_rec.validation_status,
+            "disagreement_notes": field_rec.disagreement_notes,
             "confidence": field_rec.confidence,
         })
     return out

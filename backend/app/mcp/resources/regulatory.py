@@ -1,7 +1,6 @@
 """MCP regulatory resources for UCP 600 and ISBP 821."""
 import json
 import re
-from typing import Any, Dict, List
 
 from ...services.rag.corpus import ISBP821_CORPUS, UCP600_CORPUS
 

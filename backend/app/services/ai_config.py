@@ -15,7 +15,7 @@ import httpx
 from cryptography.fernet import Fernet
 
 from ..config import get_settings
-from ..models import AiConfiguration
+from ..models import AiConfiguration, AiProviderConfig
 
 logger = logging.getLogger("tradeloom.ai")
 settings = get_settings()
@@ -67,20 +67,55 @@ class AiConfig:
 
 def resolve_ai_config(db, organization_id: str) -> AiConfig:
     rec = db.query(AiConfiguration).filter(AiConfiguration.organization_id == organization_id).first()
+    local_only = bool(rec and getattr(rec, "local_only_policy", False))
+    provider_rows = {
+        r.provider.lower(): r
+        for r in db.query(AiProviderConfig).filter(AiProviderConfig.organization_id == organization_id).all()
+    }
+
     if rec and rec.enabled and rec.provider:
         prov = rec.provider.lower()
-        if prov == "openai":
-            key = decrypt_key(rec.openai_api_key_enc)
-            if key:
-                return AiConfig("openai", key, rec.openai_model or "gpt-4o-mini", "database")
-        elif prov == "gemini":
-            key = decrypt_key(rec.gemini_api_key_enc)
-            if key:
-                return AiConfig("gemini", key, rec.gemini_model or "gemini-1.5-flash", "database")
-        logger.info("AI configuration present but unusable (provider=%s) — falling back.", rec.provider)
+        if prov in ("claude",):
+            prov = "anthropic"
+        elif prov in ("ollama",):
+            prov = "llama"
+        if not (local_only and prov != "llama"):
+            row = provider_rows.get(prov)
+            if row and row.enabled:
+                key = decrypt_key(row.api_key_enc) if row.api_key_enc else ""
+                if prov == "llama" or key:
+                    return AiConfig(
+                        prov,
+                        key,
+                        row.model_name or _default_model_for(prov),
+                        "database",
+                        base_url=row.base_url or (settings.LLAMA_BASE_URL if prov == "llama" else ""),
+                    )
+            if prov == "openai":
+                key = decrypt_key(rec.openai_api_key_enc)
+                if key:
+                    return AiConfig("openai", key, rec.openai_model or "gpt-4o-mini", "database")
+            elif prov == "gemini":
+                key = decrypt_key(rec.gemini_api_key_enc)
+                if key:
+                    return AiConfig("gemini", key, rec.gemini_model or "gemini-1.5-flash", "database")
+            logger.info("AI configuration present but unusable (provider=%s) — falling back.", rec.provider)
+
+    # Check any enabled 5-provider DB row (priority order)
+    for row in sorted(provider_rows.values(), key=lambda x: x.priority):
+        if not row.enabled:
+            continue
+        p = row.provider.lower()
+        if local_only and p != "llama":
+            continue
+        key = decrypt_key(row.api_key_enc) if row.api_key_enc else ""
+        if p == "llama" or key:
+            return AiConfig(p, key, row.model_name or _default_model_for(p), "database", base_url=row.base_url)
 
     # Environment fallback
     provider = (settings.LLM_PROVIDER or "").strip().lower()
+    if local_only and provider not in ("llama", "ollama"):
+        return AiConfig("", "", "", "offline")
     if provider == "openai" and settings.OPENAI_API_KEY:
         return AiConfig("openai", settings.OPENAI_API_KEY, settings.OPENAI_MODEL, "environment")
     if provider == "gemini" and settings.GEMINI_API_KEY:
@@ -95,15 +130,59 @@ def resolve_ai_config(db, organization_id: str) -> AiConfig:
     return AiConfig("", "", "", "offline")
 
 
+def _default_model_for(provider: str) -> str:
+    return {
+        "openai": "gpt-4o-mini",
+        "gemini": "gemini-1.5-flash",
+        "anthropic": "claude-3-5-sonnet-20241022",
+        "deepseek": "deepseek-chat",
+        "llama": "llama3.1",
+    }.get(provider, "")
+
+
 def describe_ai_config(db, organization_id: str) -> dict:
     rec = db.query(AiConfiguration).filter(AiConfiguration.organization_id == organization_id).first()
     effective = resolve_ai_config(db, organization_id)
-    if effective.source == "database":
-        mode = effective.provider
-    elif effective.source == "environment":
+    if effective.source in ("database", "environment"):
         mode = effective.provider
     else:
         mode = "offline"
+
+    rows = {
+        r.provider.lower(): r
+        for r in db.query(AiProviderConfig).filter(AiProviderConfig.organization_id == organization_id).all()
+    }
+    providers_list = []
+    for p in ("openai", "gemini", "anthropic", "deepseek", "llama"):
+        r = rows.get(p)
+        legacy_key_set = (
+            bool(rec.openai_api_key_enc) if (rec and p == "openai")
+            else bool(rec.gemini_api_key_enc) if (rec and p == "gemini")
+            else False
+        )
+        legacy_hint = (
+            rec.openai_key_hint if (rec and p == "openai")
+            else rec.gemini_key_hint if (rec and p == "gemini")
+            else ""
+        )
+        legacy_model = (
+            rec.openai_model if (rec and p == "openai")
+            else rec.gemini_model if (rec and p == "gemini")
+            else ""
+        )
+        providers_list.append(
+            {
+                "provider": p,
+                "enabled": bool(r.enabled) if r else (bool(rec and rec.enabled and rec.provider == p)),
+                "model_name": (r.model_name if r else legacy_model) or _default_model_for(p),
+                "key_set": bool(r.api_key_enc) if r else legacy_key_set,
+                "key_hint": (r.key_hint if r else legacy_hint) or "",
+                "base_url": (r.base_url if r else (settings.LLAMA_BASE_URL if p == "llama" else "")) or "",
+                "is_local": p == "llama",
+                "priority": r.priority if r else 10,
+            }
+        )
+
     return {
         "enabled": bool(rec.enabled) if rec else False,
         "provider": rec.provider if rec else "",
@@ -113,12 +192,19 @@ def describe_ai_config(db, organization_id: str) -> dict:
         "gemini_key_set": bool(rec.gemini_api_key_enc) if rec else False,
         "openai_key_hint": rec.openai_key_hint if rec else "",
         "gemini_key_hint": rec.gemini_key_hint if rec else "",
-        "active_mode": mode,             # "openai" | "gemini" | "offline"
+        "local_only_policy": bool(getattr(rec, "local_only_policy", False)) if rec else False,
+        "allowed_providers": (getattr(rec, "allowed_providers", None) if rec else None) or ["openai", "gemini", "anthropic", "deepseek", "llama"],
+        "task_routing": (getattr(rec, "task_routing", None) if rec else None) or {},
+        "providers": providers_list,
+        "active_mode": mode,
         "active_model": effective.model if effective.configured else "",
         "active_source": effective.source,
         "environment_fallback_available": bool(
             (settings.LLM_PROVIDER == "openai" and settings.OPENAI_API_KEY)
             or (settings.LLM_PROVIDER == "gemini" and settings.GEMINI_API_KEY)
+            or (settings.LLM_PROVIDER in ("anthropic", "claude") and settings.ANTHROPIC_API_KEY)
+            or (settings.LLM_PROVIDER == "deepseek" and settings.DEEPSEEK_API_KEY)
+            or (settings.LLM_PROVIDER in ("llama", "ollama"))
         ),
     }
 
