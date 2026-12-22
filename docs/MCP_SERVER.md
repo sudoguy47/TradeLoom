@@ -38,20 +38,20 @@ Implemented using the official Python MCP SDK (`mcp` v2.3.0) and supporting the 
 |               |                             |               |
 |               v                             v               |
 |   +-----------------------+     +-----------------------+   |
-|   |       MCP Tools       |     |     MCP Resources     |   |
-|   | - get_audit_status    |     | - tradeloom://...     |   |
-|   | - get_audit_findings  |     |   * ucp600 articles   |   |
-|   | - get_finding_details |     |   * isbp821 paragraphs|   |
-|   | - investigate_finding |     |   * document schemas  |   |
-|   | - get_verif_report    |     |   * rule definitions  |   |
+|   |   23 MCP Tools        |     |     MCP Resources     |   |
+|   | - 8 Read Tools        |     | - tradeloom://...     |   |
+|   | - 9 Action Tools      |     |   * ucp600 articles   |   |
+|   | - 6 Workflow Tools    |     |   * isbp821 paragraphs|   |
+|   | (+ Policy & Approval) |     |   * doc schemas/rules |   |
 |   +-----------------------+     +-----------------------+   |
 +-------------------------------------------------------------+
 ```
 
 ### Available Endpoints
-- **Streamable HTTP:** `POST http://localhost:8010/mcp/`
-- **Server-Sent Events (SSE):** `GET http://localhost:8010/mcp-sse/sse`
-- **Standard Input/Output (stdio):** Run locally via `python -m app.mcp.transport --transport stdio`
+- **Streamable HTTP (Mounted on FastAPI):** `POST http://localhost:8000/mcp/`
+- **Server-Sent Events (Mounted on FastAPI):** `GET http://localhost:8000/mcp-sse/sse`
+- **Standalone HTTP Runner:** `python -m app.mcp.transport --transport streamable_http --port 8020`
+- **Standard Input/Output (stdio):** `python -m app.mcp.transport --transport stdio`
 
 ---
 
@@ -60,15 +60,17 @@ Implemented using the official Python MCP SDK (`mcp` v2.3.0) and supporting the 
 ### 1. `get_audit_status`
 Retrieves audit processing state, current stage, document counts, and overall verification verdict.
 - **Parameters:**
-  - `audit_id` *(string, required)*: UUID or reference identifier of the audit (e.g., `TG-DEMO-001`).
+  - `audit_id` *(string, required)*: UUID of the audit.
   - `auth_token` *(string, optional)*: JWT bearer token (if not provided via HTTP headers).
 - **Access Level:** `viewer` or higher.
 
 ### 2. `get_audit_findings`
 Lists all discrepancy findings for an audit, complete with severity badges, category, and UCP 600 / ISBP 821 rule references.
 - **Parameters:**
-  - `audit_id` *(string, required)*: UUID or reference identifier of the audit.
-  - `severity_filter` *(string, optional)*: Filter by severity (`CRITICAL`, `DISCREPANCY`, `WARNING`, `INFO`).
+  - `audit_id` *(string, required)*: UUID of the audit.
+  - `severity` *(string, optional)*: Filter by severity (`critical`, `high`, `medium`, `low`, `informational`).
+  - `status` *(string, optional)*: Filter by status (`open`, `under_review`, `confirmed`, `resolved`, `waived`, `closed`).
+  - `category` *(string, optional)*: Filter by category (`financial`, `goods`, `party`, `reference`, `date`, `shipment`, `insurance`, `document`, etc.).
   - `auth_token` *(string, optional)*: JWT bearer token.
 - **Access Level:** `viewer` or higher.
 
@@ -94,6 +96,16 @@ Retrieves the finalized verification report for an audit, including executive su
   - `auth_token` *(string, optional)*: JWT bearer token.
 - **Access Level:** `viewer` or higher.
 
+### Additional Read, Action & Workflow Tools (P0-B)
+- **Read-Only (`viewer`+):** `get_document_metadata`, `get_risk_summary`, `compare_audits`, `get_investigation_history`
+- **Action (`auditor`+ / `commercial_manager`+):** `start_document_audit`, `investigate_multiple_findings`, `generate_audit_report`, `draft_correction` (always `status="draft"`), `validate_correction`, `request_human_approval`, `create_audit_revision`, `trigger_approved_notification` (requires `commercial_manager`+ and a valid non-expired `ApprovalRecord`)
+- **Workflow (`viewer`+ / `auditor`+ / `commercial_manager`+):** `start_audit_workflow`, `get_workflow_status`, `get_workflow_history`, `retry_failed_stage`, `cancel_eligible_workflow`, `get_pending_approvals`
+
+All long-running or state-changing tools support `idempotency_key` and return `{operation_id, audit_id, workflow_id, status, created_at, next_action, resource_refs}`.
+
+### Outbound MCP Client Registry
+Tenant admins (`admin` / `owner`) can register optional external MCP servers via `/api/v1/mcp/servers` with Fernet-encrypted credentials, explicit `allowed_tools`/`allowed_resources` allowlists, timeouts, and an explicit `allow_data_forwarding` gate (`False` by default).
+
 ---
 
 ## MCP Resources Reference
@@ -102,14 +114,14 @@ TradeLoom exposes read-only regulatory reference materials and schemas via custo
 
 | URI Pattern | Description |
 |---|---|
-| `tradeloom://regulatory/ucp600` | Complete directory of ICC UCP 600 rules in the knowledge base |
-| `tradeloom://regulatory/ucp600/{article_number}` | Text and official interpretation of a specific UCP 600 article (e.g. `article-18`, `18`, `14`) |
-| `tradeloom://regulatory/isbp821` | Complete index of ISBP 821 paragraphs |
-| `tradeloom://regulatory/isbp821/{paragraph_ref}` | Text of a specific ISBP 821 paragraph (e.g. `c1`, `paragraph-a1-a5`) |
-| `tradeloom://schemas` | Registry of all supported trade finance document schemas |
-| `tradeloom://schemas/{document_type}` | JSON Schema definition for a document type (`lc`, `invoice`, `packing_list`, `bill_of_lading`, etc.) |
-| `tradeloom://rules` | Complete registry of all 22 deterministic verification rules |
-| `tradeloom://rules/{rule_id}` | Detailed metadata, logic description, and regulatory mapping for a rule (e.g. `RULE-FIN-001`) |
+| `tradeloom://regulations/ucp600` | Complete directory of ICC UCP 600 articles in the knowledge base |
+| `tradeloom://regulations/ucp600/{article_id}` | Text and summary of a specific UCP 600 article (e.g. `14`, `18`, `20`, `28`) |
+| `tradeloom://regulations/isbp821` | Complete index of ISBP 821 paragraphs in the knowledge base |
+| `tradeloom://regulations/isbp821/{paragraph_id}` | Text of a specific ISBP 821 entry |
+| `tradeloom://schemas/documents` | Registry of all supported trade finance document schemas |
+| `tradeloom://schemas/documents/{doc_type}` | Schema definition for a document type (`lc`, `commercial_invoice`, `packing_list`, `bill_of_lading`, `certificate_of_origin`, `insurance_certificate`, `inspection_certificate`) |
+| `tradeloom://rules/verification` | Complete registry of the 22 deterministic verification checks |
+| `tradeloom://rules/verification/{rule_id}` | Metadata, logic description, and regulatory mapping for a rule (e.g. `CUR-001`, `AMT-001`) |
 
 ---
 
@@ -141,7 +153,7 @@ Add TradeLoom to your `claude_desktop_config.json`:
 In Cursor, open **Settings → Features → MCP Servers** and click **Add New MCP Server**:
 - **Name:** `tradeloom`
 - **Type:** `sse` or `http`
-- **URL:** `http://127.0.0.1:8010/mcp/` (or `http://127.0.0.1:8010/mcp-sse/sse`)
+- **URL:** `http://127.0.0.1:8000/mcp/` (or `http://127.0.0.1:8000/mcp-sse/sse`)
 - **Headers:**
   ```json
   {
@@ -154,7 +166,7 @@ Alternatively, configure `.cursor/mcp.json` in your workspace:
 {
   "mcpServers": {
     "tradeloom": {
-      "url": "http://127.0.0.1:8010/mcp/",
+      "url": "http://127.0.0.1:8000/mcp/",
       "headers": {
         "Authorization": "Bearer YOUR_JWT_OR_API_KEY"
       }
@@ -171,7 +183,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 async def query_tradeloom():
     headers = {"Authorization": "Bearer YOUR_JWT_TOKEN"}
-    async with streamable_http_client("http://localhost:8010/mcp/", headers=headers) as (read_stream, write_stream):
+    async with streamable_http_client("http://localhost:8000/mcp/", headers=headers) as (read_stream, write_stream):
         async with ClientSession(read_stream, write_stream) as session:
             await session.initialize()
             
@@ -180,7 +192,7 @@ async def query_tradeloom():
             print("Tools:", [t.name for t in tools.tools])
             
             # Call get_audit_status
-            status = await session.call_tool("get_audit_status", {"audit_id": "TG-DEMO-001"})
+            status = await session.call_tool("get_audit_status", {"audit_id": "<AUDIT_UUID>"})
             print("Audit Status:", status.content[0].text)
 
 asyncio.run(query_tradeloom())

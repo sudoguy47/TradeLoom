@@ -1,0 +1,31 @@
+# Production override: enforces strict required secrets & avoids exposing internal Postgres/Mailpit ports.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  postgres:
+    ports: !reset []
+
+  temporal:
+    ports: !reset []
+
+  n8n:
+    ports: !reset []
+
+  mailpit:
+    profiles: ["disabled-in-prod"]
+
+  backend:
+    environment:
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set (>= 32 chars) in production}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in production}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set in production}
+      MCP_ENABLE_DNS_REBINDING_PROTECTION: "true"
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:?MCP_ALLOWED_HOSTS must be set in production}
+      MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:?MCP_ALLOWED_ORIGINS must be set in production}
+
+  temporal-worker:
+    environment:
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in production}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in production}
