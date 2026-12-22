@@ -1,0 +1,61 @@
+# TradeLoom QLoRA training configuration (Google Colab, NVIDIA T4 16GB)
+# All scripts read this file. Adjust here; do not edit values in scripts.
+
+model:
+  # Verified live on HF Hub: public, ungated, Qwen2ForCausalLM (3.09B params),
+  # ChatML chat template, eos <|im_end|>. License: "other" (qwen-research) --
+  # check licence terms before any commercial use. Swap model_id here to change.
+  model_id: "Qwen/Qwen2.5-3B-Instruct"
+  # Measured with this model's real tokenizer over the full rendered chat format:
+  # train p50=1722 p99=2679 max=2783, validation max=2727, test max=2708.
+  # 3072 covers 100% (0 truncated); 2560 would truncate 53 train examples.
+  max_seq_length: 3072
+  load_in_4bit: true
+  bnb_4bit_quant_type: "nf4"
+  bnb_4bit_use_double_quant: true
+  bnb_4bit_compute_dtype: "float16"   # T4: prefer fp16 over bf16
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  bias: "none"
+  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+  use_gradient_checkpointing: "unsloth"
+
+training:
+  learning_rate: 0.0001
+  num_train_epochs: 3
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 8        # effective batch = 16
+  warmup_ratio: 0.03
+  weight_decay: 0.01
+  lr_scheduler_type: "cosine"
+  optim: "adamw_torch"
+  max_grad_norm: 1.0
+  fp16: true
+  bf16: false
+  logging_steps: 10
+  eval_strategy: "steps"
+  eval_steps: 100
+  save_strategy: "steps"
+  save_steps: 100
+  save_total_limit: 3
+  load_best_model_at_end: true
+  metric_for_best_model: "eval_loss"
+  packing: false
+  group_by_length: false
+  # train.py passes this to SFTTrainer ONLY if the installed TRL version
+  # supports it (runtime-inspected); otherwise it logs a clear warning and
+  # trains with full-sequence loss. Qwen2.5's stock template has no
+  # {% generation %} tags, so do not assume masking without the log line.
+  assistant_only_loss: true
+  seed: 3407
+  data_seed: 3407
+  resume_from_checkpoint: null
+
+paths:
+  dataset_dir: "dataset"
+  prepared_dir: "outputs/prepared"
+  output_dir: "outputs/tradeloom-qlora"
+  final_adapter_dir: "outputs/tradeloom-qlora/final_adapter"

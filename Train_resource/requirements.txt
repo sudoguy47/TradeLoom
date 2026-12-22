@@ -1,0 +1,14 @@
+# TradeLoom Unsloth training dependencies.
+# On Colab the notebook installs Unsloth (which pulls compatible
+# torch/trl/transformers/peft/bitsandbytes); this file records the
+# minimum compatible set for a manual environment. Do not pip-install
+# blindly over a Colab image that already has matching torch versions.
+unsloth>=2024.12
+trl>=0.12
+transformers>=4.46
+peft>=0.13
+accelerate>=1.0
+datasets>=3.0
+bitsandbytes>=0.44
+pyyaml>=6.0
+huggingface_hub>=0.26
