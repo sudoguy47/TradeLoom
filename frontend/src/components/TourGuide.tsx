@@ -26,7 +26,7 @@ export interface TourStep {
 const TOUR_STEPS: TourStep[] = [
   {
     target: '[data-tour="dashboard-metrics"]',
-    badge: "STEP 01/07 · PORTFOLIO KPIS",
+    badge: "STEP 01/06 · PORTFOLIO KPIS",
     title: "Audit Command Center & Metrics",
     description:
       "Monitor institutional presentation volume, verified compliance completions, and open discrepancy counts across your documentary credit portfolio in real time.",
@@ -37,7 +37,7 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     target: '[data-tour="new-audit-btn"]',
-    badge: "STEP 02/07 · INTAKE WORKFLOW",
+    badge: "STEP 02/06 · INTAKE WORKFLOW",
     title: "Initiate LC Examination (+ New Audit)",
     description:
       "Register a new documentary credit presentation. This creates the audit envelope where the MT700 Swift message, commercial invoice, and transport documents are uploaded.",
@@ -48,7 +48,7 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     target: '[data-tour="analytics-charts"]',
-    badge: "STEP 03/07 · RISK ANALYTICS",
+    badge: "STEP 03/06 · RISK ANALYTICS",
     title: "Activity Trends & Discrepancy Severity",
     description:
       "Examine presentation velocity over the trailing 14-day window and review detected findings grouped by ICC risk severity (Critical, High, Medium, Low).",
@@ -59,7 +59,7 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     target: '[data-tour="rules-breakdown"]',
-    badge: "STEP 04/07 · UCP 600 COMPLIANCE",
+    badge: "STEP 04/06 · UCP 600 COMPLIANCE",
     title: "Deterministic Rule Verification",
     description:
       "Audit pass rates across Financial (Art. 18/30), Date Consistency (Art. 14/29), Goods Description (Art. 14/18), and Weight/Packaging checks.",
@@ -70,7 +70,7 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     target: '[data-tour="sidebar-nav"]',
-    badge: "STEP 05/07 · WORKSPACE CONTROLS",
+    badge: "STEP 05/06 · WORKSPACE CONTROLS",
     title: "Presentations, Raw Documents & Reports",
     description:
       "Navigate between active presentations in Audits, original source PDFs in Documents, and official bank compliance certificates in Reports.",
@@ -80,19 +80,8 @@ const TOUR_STEPS: TourStep[] = [
     route: "/dashboard",
   },
   {
-    target: '[data-tour="sidebar-ruleset"]',
-    badge: "STEP 06/07 · REGULATORY BASELINE",
-    title: "ICC UCP 600 & ISBP 821 Ruleset",
-    description:
-      "Every document comparison strictly enforces the International Chamber of Commerce (ICC) Uniform Customs and Practice for Documentary Credits.",
-    operationalNote:
-      "AI suggestions act strictly as an examination aid; legal verification requires examiner confirmation before official bank presentation.",
-    preferredPosition: "right",
-    route: "/dashboard",
-  },
-  {
     target: '[data-tour="nav-settings-link"]',
-    badge: "STEP 07/07 · SYSTEM CONFIGURATION",
+    badge: "STEP 06/06 · SYSTEM CONFIGURATION",
     title: "Engine Controls & AI Refinement",
     description:
       "TradeLoom runs entirely offline without third-party dependencies. You may optionally configure Google Gemini or OpenAI API keys in Settings for unstructured document scans.",

@@ -53,6 +53,7 @@ export interface AuditDocument {
   file_size: number;
   mime_type: string;
   status: string;
+  sha256?: string;
   version: number;
   created_at: string | null;
 }
@@ -136,7 +137,7 @@ export interface Finding {
 }
 
 export interface FindingDetail extends Finding {
-  comments: { id: string; author_name: string; body: string; created_at: string | null }[];
+  comments: { id: string; user_id?: string; author_name: string; body: string; comment_type?: string; created_at: string | null }[];
   corrections: CorrectionDraft[];
   latest_investigation?: FindingInvestigation | null;
 }
@@ -166,14 +167,15 @@ export interface FindingInvestigation {
   finding_id: string;
   audit_id: string;
   organization_id: string;
-  status: "completed" | "inconclusive" | "failed";
+  status: "completed" | "completed_with_warnings" | "inconclusive" | "failed" | "unavailable";
   is_conclusive: boolean;
   provider: string;
   model_name: string;
   explanation: string;
   suggested_review_action: string;
   uncertainty_notes: string | null;
-  confidence_score: number;
+  confidence_score: number | null;
+  confidence_explanation?: Record<string, unknown> | null;
   structured_result?: {
     discrepancy_id: string;
     discrepancy_type: string;
@@ -185,7 +187,7 @@ export interface FindingInvestigation {
     relevant_reference: RegulatoryReference | null;
     suggested_review_action: string;
     uncertainty_notes: string | null;
-    confidence_score: number;
+    confidence_score: number | null;
     is_conclusive: boolean;
   } | null;
   prompt_tokens: number;
@@ -200,8 +202,10 @@ export interface BatchInvestigationResponse {
   audit_id: string;
   total_findings: number;
   investigated_count: number;
+  completed_with_warnings_count?: number;
   inconclusive_count: number;
   failed_count: number;
+  unavailable_count?: number;
   total_tokens_consumed: number;
   total_latency_ms: number;
   results: FindingInvestigation[];
@@ -211,6 +215,8 @@ export interface CorrectionDraft {
   id: string;
   finding_id: string;
   audit_id: string;
+  document_type?: string;
+  target_field?: string;
   correction_type: string;
   original_value: string;
   proposed_value: string;
@@ -219,6 +225,7 @@ export interface CorrectionDraft {
   created_by: string;
   approved_by: string | null;
   created_at: string | null;
+  updated_at?: string | null;
 }
 
 export interface ComparisonRow {
@@ -352,4 +359,200 @@ export interface ComparisonMatrixResponse {
     missing: number;
   };
   total_fields: number;
+}
+
+export interface NotificationDeliveryItem {
+  id: string;
+  organization_id: string;
+  audit_id: string | null;
+  event_id: string;
+  event_type: string;
+  schema_version: string;
+  channel: "n8n_webhook" | "email" | string;
+  correlation_id: string;
+  recipient: string;
+  status: string;
+  endpoint_url: string;
+  response_code: number | null;
+  error_message: string;
+  attempts: number;
+  delivered_at: string | null;
+  acknowledged_at: string | null;
+  created_at: string | null;
+}
+
+export interface NotificationPreferenceData {
+  id?: string;
+  scope: "org" | "user";
+  organization_id: string;
+  email_enabled: boolean;
+  webhook_enabled: boolean;
+  event_subscriptions: string[];
+  severity_threshold: "critical" | "high" | "medium" | "low";
+  delivery_mode: "immediate" | "digest";
+  recipient_emails: string[];
+  quiet_hours_start: number | null;
+  quiet_hours_end: number | null;
+  updated_at: string | null;
+}
+
+export interface NotificationIntegrationStatus {
+  organization_id: string;
+  webhook: {
+    configured: boolean;
+    enabled: boolean;
+    endpoint_configured: boolean;
+    hmac_configured: boolean;
+    max_retries: number;
+  };
+  email: {
+    provider: string;
+    configured: boolean;
+    enabled: boolean;
+    from_address: string;
+  };
+  supported_events: string[];
+}
+
+export interface WorkflowStageTiming {
+  stage: string;
+  stage_index: number;
+  status: string;
+  attempts: number;
+  recorded_at: string;
+  error?: string;
+}
+
+export interface WorkflowExecutionInfo {
+  id: string;
+  workflow_id: string;
+  orchestrator: string;
+  status: string;
+  current_stage: string;
+  stage_index: number;
+  total_stages: number;
+  progress_pct: number;
+  retry_count: number;
+  last_error: string;
+  stage_timings: WorkflowStageTiming[];
+  pending_approvals: number;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface AuditWorkflowResponse {
+  audit_id: string;
+  audit_status: string;
+  workflow: WorkflowExecutionInfo | null;
+  pending_approvals: {
+    id: string;
+    approval_type: string;
+    reason: string;
+    expires_at: string | null;
+    created_at: string | null;
+  }[];
+}
+
+export interface VerifierLayerOutput {
+  verifier_role: string;
+  status: string;
+  provider: string;
+  model_name: string;
+  prompt_version: string;
+  issues: string[];
+  details: Record<string, unknown>;
+  latency_ms: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  error_message: string;
+}
+
+export interface IndependentVerificationResult {
+  finding_id: string;
+  audit_id: string;
+  investigation_id: string | null;
+  risk_level: string;
+  summary: string;
+  suspected_root_cause: string;
+  supporting_evidence: {
+    document_id: string;
+    document_type: string;
+    page_number: number;
+    field_name: string;
+    extracted_value: string;
+    evidence_reference: string;
+    verification_status: string;
+  }[];
+  contradicting_evidence: {
+    document_id: string;
+    document_type: string;
+    page_number: number;
+    field_name: string;
+    extracted_value: string;
+    evidence_reference: string;
+    verification_status: string;
+  }[];
+  regulatory_references: {
+    regulation: string;
+    article: string;
+    title: string;
+    chunk_id: string | null;
+    citation_excerpt: string;
+    verification_status: string;
+    applicability_note: string;
+  }[];
+  verifier_results: VerifierLayerOutput[];
+  unresolved_questions: string[];
+  confidence_score: number | null;
+  confidence_explanation: Record<string, unknown>;
+  final_investigation_status: string;
+  human_review_required: boolean;
+}
+
+export interface EvidenceGraphNode {
+  id: string;
+  node_type: string;
+  label: string;
+  subtitle: string;
+  status: string;
+  resolvable: boolean;
+  metadata: Record<string, unknown>;
+}
+
+export interface EvidenceGraphEdge {
+  id: string;
+  edge_type: string;
+  source: string;
+  target: string;
+  label: string;
+  evidence_status: string;
+  metadata: Record<string, unknown>;
+}
+
+export interface UnresolvedEvidenceRef {
+  source_entity: string;
+  source_id: string;
+  finding_id: string | null;
+  document_id: string;
+  filename: string;
+  field_name: string;
+  page_number: number | null;
+  reason: string;
+}
+
+export interface EvidenceTraceabilityGraphResponse {
+  audit_id: string;
+  organization_id: string;
+  finding_filter: string | null;
+  integrity_verified: boolean;
+  integrity_status: string;
+  total_findings: number;
+  returned_findings: number;
+  limit: number;
+  offset: number;
+  nodes: EvidenceGraphNode[];
+  edges: EvidenceGraphEdge[];
+  unresolved_references: UnresolvedEvidenceRef[];
+  node_counts: Record<string, number>;
+  edge_counts: Record<string, number>;
 }

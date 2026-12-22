@@ -10,6 +10,27 @@ import { useAuth } from "@/lib/auth";
 
 const ROLE_RANK: Record<string, number> = { viewer: 1, auditor: 2, commercial_manager: 3, admin: 4, owner: 5 };
 
+interface ProviderStatusEntry {
+  provider: string;
+  enabled: boolean;
+  model_name: string;
+  key_set: boolean;
+  key_hint: string;
+  base_url: string;
+  is_local: boolean;
+  priority: number;
+}
+
+interface AiUsageResponse {
+  summary: {
+    total_calls: number;
+    total_tokens: number;
+    total_estimated_cost_usd: number;
+    avg_latency_ms: number;
+    success_rate: number;
+  };
+}
+
 interface AiSettings {
   enabled: boolean;
   provider: string;
@@ -19,13 +40,26 @@ interface AiSettings {
   gemini_key_set: boolean;
   openai_key_hint: string;
   gemini_key_hint: string;
+  local_only_policy?: boolean;
+  allowed_providers?: string[];
+  task_routing?: Record<string, { provider: string; model: string }>;
+  providers?: ProviderStatusEntry[];
   active_mode: string;
   active_model: string;
   active_source: string;
   environment_fallback_available: boolean;
 }
 
-const PROVIDER_LABELS: Record<string, string> = { openai: "OpenAI", gemini: "Google Gemini", "": "Offline (deterministic)" };
+const PROVIDER_LABELS: Record<string, string> = {
+  openai: "OpenAI",
+  gemini: "Google Gemini",
+  anthropic: "Anthropic Claude",
+  deepseek: "DeepSeek",
+  llama: "Local (Ollama / Llama)",
+  "": "Offline (deterministic)",
+};
+
+const ALL_PROVIDER_KEYS = ["openai", "gemini", "anthropic", "deepseek", "llama"] as const;
 
 interface OrgInfo {
   id: string;
@@ -42,33 +76,67 @@ interface Ruleset {
 
 function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
   const [ai, setAi] = useState<AiSettings | null>(null);
+  const [usage, setUsage] = useState<AiUsageResponse | null>(null);
   const [provider, setProvider] = useState("");
   const [enabled, setEnabled] = useState(false);
-  const [openaiModel, setOpenaiModel] = useState("gpt-4o-mini");
-  const [geminiModel, setGeminiModel] = useState("gemini-1.5-flash");
-  const [openaiKey, setOpenaiKey] = useState("");
-  const [geminiKey, setGeminiKey] = useState("");
+  const [localOnlyPolicy, setLocalOnlyPolicy] = useState(false);
+  const [modelsByProv, setModelsByProv] = useState<Record<string, string>>({
+    openai: "gpt-4o-mini",
+    gemini: "gemini-1.5-flash",
+    anthropic: "claude-3-5-sonnet-20241022",
+    deepseek: "deepseek-chat",
+    llama: "llama3.1",
+  });
+  const [keysByProv, setKeysByProv] = useState<Record<string, string>>({});
+  const [llamaUrl, setLlamaUrl] = useState("http://localhost:11434/v1");
+  const [taskRouting, setTaskRouting] = useState<Record<string, { provider: string; model: string }>>({
+    extraction: { provider: "", model: "" },
+    investigation: { provider: "", model: "" },
+    verification: { provider: "", model: "" },
+  });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const load = async () => {
+    if (!isAdmin) return;
     try {
-      const data = await api.get<AiSettings>("/api/v1/org/ai-settings");
+      const [data, uData] = await Promise.all([
+        api.get<AiSettings>("/api/v1/org/ai-settings"),
+        api.get<AiUsageResponse>("/api/v1/org/ai-settings/usage?limit=50").catch(() => null),
+      ]);
       setAi(data);
+      if (uData) setUsage(uData);
       setEnabled(data.enabled);
       setProvider(data.provider);
-      setOpenaiModel(data.openai_model || "gpt-4o-mini");
-      setGeminiModel(data.gemini_model || "gemini-1.5-flash");
-      setOpenaiKey("");
-      setGeminiKey("");
+      setLocalOnlyPolicy(Boolean(data.local_only_policy));
+      const nextModels: Record<string, string> = {
+        openai: data.openai_model || "gpt-4o-mini",
+        gemini: data.gemini_model || "gemini-1.5-flash",
+        anthropic: "claude-3-5-sonnet-20241022",
+        deepseek: "deepseek-chat",
+        llama: "llama3.1",
+      };
+      for (const p of data.providers ?? []) {
+        if (p.model_name) nextModels[p.provider] = p.model_name;
+        if (p.provider === "llama" && p.base_url) setLlamaUrl(p.base_url);
+      }
+      setModelsByProv(nextModels);
+      setKeysByProv({});
+      if (data.task_routing) {
+        setTaskRouting({
+          extraction: data.task_routing.extraction ?? { provider: "", model: "" },
+          investigation: data.task_routing.investigation ?? { provider: "", model: "" },
+          verification: data.task_routing.verification ?? { provider: "", model: "" },
+        });
+      }
     } catch {
       /* card stays in skeleton state */
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [isAdmin]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -76,11 +144,27 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
     setNote(null);
     setTestResult(null);
     try {
-      const body: Record<string, unknown> = { enabled, provider, openai_model: openaiModel.trim(), gemini_model: geminiModel.trim() };
-      if (openaiKey.trim()) body.openai_api_key = openaiKey.trim();
-      if (geminiKey.trim()) body.gemini_api_key = geminiKey.trim();
+      const providersUpdate = ALL_PROVIDER_KEYS.map((p, idx) => ({
+        provider: p,
+        enabled: p === provider && enabled,
+        model_name: (modelsByProv[p] || "").trim(),
+        api_key: (keysByProv[p] || "").trim() || undefined,
+        base_url: p === "llama" ? llamaUrl.trim() : undefined,
+        priority: p === provider ? 1 : idx + 2,
+      }));
+      const body: Record<string, unknown> = {
+        enabled,
+        provider,
+        local_only_policy: localOnlyPolicy,
+        task_routing: taskRouting,
+        openai_model: (modelsByProv.openai || "gpt-4o-mini").trim(),
+        gemini_model: (modelsByProv.gemini || "gemini-1.5-flash").trim(),
+        providers_update: providersUpdate,
+      };
+      if (keysByProv.openai?.trim()) body.openai_api_key = keysByProv.openai.trim();
+      if (keysByProv.gemini?.trim()) body.gemini_api_key = keysByProv.gemini.trim();
       await api.put("/api/v1/org/ai-settings", body);
-      setNote(enabled ? `Saved. New audits will use ${PROVIDER_LABELS[provider]}.` : "Saved. AI refinement is off (offline extractor).");
+      setNote(enabled ? `Saved. New audits will use ${PROVIDER_LABELS[provider] ?? provider}.` : "Saved. AI refinement is off (offline extractor).");
       await load();
     } catch (err) {
       setNote(err instanceof Error ? err.message : "Save failed.");
@@ -89,34 +173,36 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
     }
   }
 
-  async function clearKey(which: "openai" | "gemini") {
+  async function clearKey(which: string) {
     setNote(null);
     try {
-      await api.put("/api/v1/org/ai-settings", { [which + "_api_key"]: "__clear__" });
-      setNote(which === "openai" ? "OpenAI key removed." : "Gemini key removed.");
+      await api.put("/api/v1/org/ai-settings", {
+        providers_update: [{ provider: which, api_key: "__clear__" }],
+      });
+      setNote(`${PROVIDER_LABELS[which] ?? which} key removed.`);
       await load();
     } catch (err) {
       setNote(err instanceof Error ? err.message : "Could not clear key.");
     }
   }
 
-  const activeProvider = provider === "gemini" ? "gemini" : "openai";
-  const activeModel = activeProvider === "gemini" ? geminiModel : openaiModel;
-  const activeKeyPresent = activeProvider === "gemini" ? Boolean(geminiKey.trim()) || Boolean(ai?.gemini_key_set) : Boolean(openaiKey.trim()) || Boolean(ai?.openai_key_set);
+  const activeProvider = (provider && provider !== "" ? provider : "openai");
+  const activeModel = modelsByProv[activeProvider] || "";
+  const storedEntry = ai?.providers?.find((p) => p.provider === activeProvider);
+  const activeKeyPresent = activeProvider === "llama" || Boolean(keysByProv[activeProvider]?.trim()) || Boolean(storedEntry?.key_set);
 
   async function test() {
     setTesting(true);
     setTestResult(null);
     try {
       const body: Record<string, string> = { provider: activeProvider, model: activeModel.trim() };
-      // Test the freshly typed key if present; otherwise the stored/env key is used
-      const typed = activeProvider === "gemini" ? geminiKey.trim() : openaiKey.trim();
+      const typed = (keysByProv[activeProvider] || "").trim();
       if (typed) body.api_key = typed;
       const res = await api.post<{ ok: boolean; model?: string; latency_ms?: number; error?: string }>(
         "/api/v1/org/ai-settings/test", body
       );
       setTestResult(res.ok
-        ? { ok: true, message: `Connected to ${PROVIDER_LABELS[activeProvider]} (${res.model}) in ${res.latency_ms} ms` }
+        ? { ok: true, message: `Connected to ${PROVIDER_LABELS[activeProvider] ?? activeProvider} (${res.model}) in ${res.latency_ms} ms` }
         : { ok: false, message: res.error || "Connection failed." });
     } catch (err) {
       setTestResult({ ok: false, message: err instanceof Error ? err.message : "Connection test failed." });
@@ -126,7 +212,7 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
   }
 
   const modeChip = ai?.active_mode && ai.active_mode !== "offline"
-    ? { text: `Active: ${PROVIDER_LABELS[ai.active_mode]} · ${ai.active_model}${ai.active_source === "environment" ? " (from .env)" : ""}`, tone: "bg-[#4cb782]/10 text-[#7fd3a5] ring-[#4cb782]/30" }
+    ? { text: `Active: ${PROVIDER_LABELS[ai.active_mode] ?? ai.active_mode} · ${ai.active_model}${ai.active_source === "environment" ? " (from .env)" : ""}`, tone: "bg-[#4cb782]/10 text-[#7fd3a5] ring-[#4cb782]/30" }
     : { text: "Extraction: Offline deterministic — no API key needed", tone: "bg-interactive text-muted ring-line" };
 
   return (
@@ -135,10 +221,9 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
         <div className="flex items-start gap-3">
           <div className="rounded-xl bg-accent/10 p-2.5 text-[#a8b1f0]"><Icons.shield width={20} height={20} /></div>
           <div>
-            <h2 className="text-[15px] font-bold text-ink">AI Integration</h2>
+            <h2 className="text-[15px] font-bold text-ink">AI Model Gateway &amp; Providers</h2>
             <p className="mt-0.5 text-[11px] leading-5 text-muted">
-              Optional LLM refinement of document extraction (OpenAI or Gemini). The deterministic rule engine,
-              evidence requirements and human review are identical either way — the LLM never decides a finding.
+              Unified 5-provider Model Gateway (OpenAI, Gemini, Anthropic, DeepSeek, Ollama/Llama). Deterministic compliance rules remain immutable regardless of LLM availability.
             </p>
           </div>
         </div>
@@ -146,90 +231,145 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
       </div>
 
       {!isAdmin ? (
-        <p className="mt-4 text-[12px] leading-6 text-muted">Only Admins and Owners can view or change AI provider settings. The extraction mode above is what this organization currently uses.</p>
+        <p className="mt-4 text-[12px] leading-6 text-muted">Only Admins and Owners can view or change AI provider settings.</p>
       ) : !ai ? (
         <div className="flex justify-center py-6"><Spinner className="h-6 w-6" /></div>
       ) : (
-        <form onSubmit={save} className="mt-5">
-          {/* Provider + enable row */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <form onSubmit={save} className="mt-5 space-y-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor="aiProvider" className="label mb-1.5 block">Provider</label>
+              <label htmlFor="aiProvider" className="label mb-1.5 block">Default Provider</label>
               <select id="aiProvider" value={provider} onChange={(e) => { setProvider(e.target.value); setTestResult(null); }} className="input h-10">
                 <option value="">Offline (deterministic — no key)</option>
-                <option value="openai">OpenAI (GPT models)</option>
+                <option value="openai">OpenAI (GPT)</option>
                 <option value="gemini">Google Gemini</option>
+                <option value="anthropic">Anthropic Claude</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="llama">Local Model (Ollama / Llama)</option>
               </select>
             </div>
-            <div className="flex items-end pb-0.5">
-              <label className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 transition ${enabled ? "border-brand-500 bg-accent/10" : "border-line bg-surface-elevated"}`}>
-                <span>
-                  <span className="block text-[12px] font-semibold text-ink">Enable AI refinement</span>
-                  <span className="block text-[10px] text-muted">Runs on every new audit &amp; re-extract</span>
-                </span>
-                <input type="checkbox" className="h-5 w-5 accent-[#14667A]" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} aria-label="Enable AI refinement" />
-              </label>
+            <label className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 transition ${enabled ? "border-brand-500 bg-accent/10" : "border-line bg-surface-elevated"}`}>
+              <span>
+                <span className="block text-[12px] font-semibold text-ink">Enable AI Gateway</span>
+                <span className="block text-[10px] text-muted">Runs extraction &amp; investigation</span>
+              </span>
+              <input type="checkbox" className="h-5 w-5 accent-[#14667A]" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            </label>
+            <label className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 transition ${localOnlyPolicy ? "border-brand-500 bg-accent/10" : "border-line bg-surface-elevated"}`}>
+              <span>
+                <span className="block text-[12px] font-semibold text-ink">Local-Only Privacy Policy</span>
+                <span className="block text-[10px] text-muted">Block cloud LLM egress</span>
+              </span>
+              <input type="checkbox" className="h-5 w-5 accent-[#14667A]" checked={localOnlyPolicy} onChange={(e) => setLocalOnlyPolicy(e.target.checked)} />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {ALL_PROVIDER_KEYS.map((pKey) => {
+              const pInfo = ai.providers?.find((x) => x.provider === pKey);
+              return (
+                <fieldset key={pKey} className={`rounded-xl border p-4 transition ${provider === pKey ? "border-brand-400 bg-surface-elevated ring-1 ring-brand-200" : "border-line bg-surface-elevated/50"}`}>
+                  <legend className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">{PROVIDER_LABELS[pKey]}</legend>
+                  <label className="label mb-1 block">Model</label>
+                  <input
+                    value={modelsByProv[pKey] || ""}
+                    onChange={(e) => setModelsByProv({ ...modelsByProv, [pKey]: e.target.value })}
+                    className="input h-9 font-mono text-[12px]"
+                  />
+                  {pKey === "llama" ? (
+                    <>
+                      <label className="label mb-1 mt-3 block">Local Endpoint Base URL</label>
+                      <input
+                        value={llamaUrl}
+                        onChange={(e) => setLlamaUrl(e.target.value)}
+                        className="input h-9 font-mono text-[12px]"
+                        placeholder="http://localhost:11434/v1"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <label className="label mb-1 mt-3 block">
+                        API Key {pInfo?.key_set && <span className="ml-1 normal-case text-[#7fd3a5]">· stored ••••{pInfo.key_hint}</span>}
+                      </label>
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={keysByProv[pKey] || ""}
+                        onChange={(e) => setKeysByProv({ ...keysByProv, [pKey]: e.target.value })}
+                        className="input h-9 font-mono text-[12px]"
+                        placeholder={pInfo?.key_set ? "Enter a new key to replace" : "Enter API key…"}
+                      />
+                      {pInfo?.key_set && (
+                        <button type="button" className="btn-ghost mt-2 h-7 px-2 text-[11px] text-[#f0a3a3]" onClick={() => clearKey(pKey)}>
+                          Remove stored key
+                        </button>
+                      )}
+                    </>
+                  )}
+                </fieldset>
+              );
+            })}
+          </div>
+
+          <div className="rounded-xl border border-line bg-surface-elevated p-4">
+            <p className="label mb-2">Task Routing Overrides</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {(["extraction", "investigation", "verification"] as const).map((task) => (
+                <div key={task}>
+                  <label className="label mb-1 block capitalize">{task}</label>
+                  <select
+                    className="input h-9 text-[12px]"
+                    value={taskRouting[task]?.provider || ""}
+                    onChange={(e) =>
+                      setTaskRouting({
+                        ...taskRouting,
+                        [task]: { provider: e.target.value, model: modelsByProv[e.target.value] || "" },
+                      })
+                    }
+                  >
+                    <option value="">Use Default Provider</option>
+                    {ALL_PROVIDER_KEYS.map((pk) => (
+                      <option key={pk} value={pk}>{PROVIDER_LABELS[pk]}</option>
+                    ))}
+                  </select>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* Provider panels */}
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* OpenAI */}
-            <fieldset className={`rounded-xl border p-4 transition ${provider === "openai" ? "border-brand-400 bg-surface-elevated ring-1 ring-brand-200" : "border-line bg-surface-elevated/50"}`}>
-              <legend className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">OpenAI</legend>
-              <label htmlFor="openaiModel" className="label mb-1 block">Model</label>
-              <input id="openaiModel" value={openaiModel} onChange={(e) => setOpenaiModel(e.target.value)} className="input h-9 font-mono text-[12px]" placeholder="gpt-4o-mini" />
-              <label htmlFor="openaiKey" className="label mb-1 mt-3 block">API key {ai.openai_key_set && <span className="ml-1 normal-case text-[#7fd3a5]">· stored ••••{ai.openai_key_hint}</span>}</label>
-              <input id="openaiKey" type="password" autoComplete="off" value={openaiKey} onChange={(e) => setOpenaiKey(e.target.value)}
-                className="input h-9 font-mono text-[12px]" placeholder={ai.openai_key_set ? "Enter a new key to replace" : "sk-…"} />
-              {ai.openai_key_set && (
-                <button type="button" className="btn-ghost mt-2 h-7 px-2 text-[11px] text-[#f0a3a3] hover:bg-[#eb5757]/10" onClick={() => clearKey("openai")}>Remove stored key</button>
-              )}
-            </fieldset>
+          {usage && (
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface-elevated p-4 sm:grid-cols-4">
+              <div><p className="label">Gateway Calls</p><p className="mt-1 text-[16px] font-semibold text-ink">{usage.summary.total_calls}</p></div>
+              <div><p className="label">Total Tokens</p><p className="mt-1 text-[16px] font-semibold text-ink">{usage.summary.total_tokens}</p></div>
+              <div><p className="label">Est. Cost (USD)</p><p className="mt-1 text-[16px] font-semibold text-ink">${usage.summary.total_estimated_cost_usd.toFixed(4)}</p></div>
+              <div><p className="label">Avg Latency</p><p className="mt-1 text-[16px] font-semibold text-ink">{usage.summary.avg_latency_ms} ms</p></div>
+            </div>
+          )}
 
-            {/* Gemini */}
-            <fieldset className={`rounded-xl border p-4 transition ${provider === "gemini" ? "border-brand-400 bg-surface-elevated ring-1 ring-brand-200" : "border-line bg-surface-elevated/50"}`}>
-              <legend className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">Google Gemini</legend>
-              <label htmlFor="geminiModel" className="label mb-1 block">Model</label>
-              <input id="geminiModel" value={geminiModel} onChange={(e) => setGeminiModel(e.target.value)} className="input h-9 font-mono text-[12px]" placeholder="gemini-1.5-flash" />
-              <label htmlFor="geminiKey" className="label mb-1 mt-3 block">API key {ai.gemini_key_set && <span className="ml-1 normal-case text-[#7fd3a5]">· stored ••••{ai.gemini_key_hint}</span>}</label>
-              <input id="geminiKey" type="password" autoComplete="off" value={geminiKey} onChange={(e) => setGeminiKey(e.target.value)}
-                className="input h-9 font-mono text-[12px]" placeholder={ai.gemini_key_set ? "Enter a new key to replace" : "AIza…"} />
-              {ai.gemini_key_set && (
-                <button type="button" className="btn-ghost mt-2 h-7 px-2 text-[11px] text-[#f0a3a3] hover:bg-[#eb5757]/10" onClick={() => clearKey("gemini")}>Remove stored key</button>
-              )}
-            </fieldset>
-          </div>
-
-          {/* Actions */}
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
             <button type="submit" disabled={saving} className="btn-primary h-9 text-[12px]">
               {saving ? <Spinner className="h-4 w-4 text-white" /> : "Save AI settings"}
             </button>
-            <button type="button" onClick={test} disabled={testing || !activeKeyPresent || provider === ""}
-              title={provider === "" ? "Select a provider to test" : "Send one token to the provider"}
-              className="btn-secondary h-9 text-[12px]">
+            <button
+              type="button"
+              onClick={test}
+              disabled={testing || !activeKeyPresent || provider === ""}
+              className="btn-secondary h-9 text-[12px]"
+            >
               {testing ? <Spinner className="h-4 w-4" /> : <Icons.refresh width={15} height={15} />}
-              Test {PROVIDER_LABELS[activeProvider]} connection
+              Test {PROVIDER_LABELS[activeProvider] ?? activeProvider} connection
             </button>
             {note && <p className="text-[12px] text-muted">{note}</p>}
           </div>
 
           {testResult && (
-            <p role="status" className={`mt-3 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[12px] leading-5 ${
+            <p role="status" className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[12px] leading-5 ${
               testResult.ok ? "border-[#4cb782]/30 bg-[#4cb782]/10 text-[#7fd3a5]" : "border-[#eb5757]/30 bg-[#eb5757]/10 text-[#f0a3a3]"
             }`}>
               {testResult.ok ? <Icons.check width={15} height={15} className="mt-0.5 shrink-0" /> : <Icons.alert width={15} height={15} className="mt-0.5 shrink-0" />}
               <span>{testResult.message}</span>
             </p>
           )}
-
-          <p className="mt-4 rounded-lg border border-line bg-surface-elevated px-4 py-3 text-[10px] leading-5 text-muted">
-            Keys are encrypted at rest (Fernet) and are never displayed or logged again. You can also leave this disabled and set
-            <code className="mx-1 rounded bg-surface-elevated px-1 py-0.5 font-mono">LLM_PROVIDER</code>/<code className="rounded bg-surface-elevated px-1 py-0.5 font-mono">OPENAI_API_KEY</code>/<code className="rounded bg-surface-elevated px-1 py-0.5 font-mono">GEMINI_API_KEY</code>
-            in <code className="rounded bg-surface-elevated px-1 py-0.5 font-mono">backend/.env</code> — environment keys are used when no organization key is configured.
-            {ai?.environment_fallback_available && <span className="mt-1 block font-semibold text-[#e3c878]">An environment fallback key is currently configured on this server.</span>}
-          </p>
         </form>
       )}
     </section>

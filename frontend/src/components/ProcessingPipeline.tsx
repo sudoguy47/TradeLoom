@@ -22,7 +22,7 @@ interface Stage {
   action?: { label: string; tab: WorkspaceTab };
 }
 
-export type WorkspaceTab = "overview" | "documents" | "extraction" | "comparison" | "rules" | "findings" | "report";
+export type WorkspaceTab = "overview" | "documents" | "extraction" | "comparison" | "rules" | "findings" | "traceability" | "replay" | "report";
 
 const STATUS_STYLE: Record<StageStatus, { ring: string; dot: string; text: string; label: string }> = {
   done: { ring: "border-ok/40", dot: "bg-ok", text: "text-ok", label: "Complete" },
