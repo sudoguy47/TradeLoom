@@ -271,6 +271,8 @@ export interface RulePerformance {
 
 export interface DashboardAnalytics {
   activity_series: ActivityPoint[];
+  activity_window_end?: string;
+  activity_anchored_to_latest?: boolean;
   avg_completion_seconds: number | null;
   findings_by_severity: Record<string, number>;
   findings_by_category: Record<string, number>;
