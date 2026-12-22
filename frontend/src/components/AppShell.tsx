@@ -2,26 +2,139 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Archivo } from "next/font/google";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useTour } from "./TourGuide";
 import { Icons } from "./Icons";
-import { TradeLoomSymbol } from "./TradeLoomLogo";
 import { Spinner } from "./ConfidenceBar";
 import { api } from "@/lib/api";
-import type { AuditSummary, ListResponse } from "@/lib/types";
+import type { AuditSummary, DashboardData, ListResponse } from "@/lib/types";
 
-const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: Icons.dashboard, hint: "Analytics & KPIs" },
-  { href: "/audits", label: "Audits", icon: Icons.audits, hint: "LC examinations" },
-  { href: "/documents", label: "Documents", icon: Icons.documents, hint: "Uploaded evidence" },
-  { href: "/reports", label: "Reports", icon: Icons.reports, hint: "PDF & JSON outputs" },
-  { href: "/eval-lab", label: "Eval Lab", icon: Icons.sparkles, hint: "AI benchmarks & SFT" },
-  { href: "/notifications", label: "Notifications", icon: Icons.bell, hint: "Email & n8n alerts" },
-  { href: "/team", label: "Team", icon: Icons.team, hint: "Roles & invites" },
-  { href: "/settings", label: "Settings", icon: Icons.settings, hint: "Org & AI integration" },
-  { href: "/docs", label: "Docs & Pitch Deck", icon: Icons.fileText, hint: "YC deck & architecture" },
+// Archivo is used only inside the sidebar (see SidebarNav).
+const archivo = Archivo({ subsets: ["latin"], weight: ["400", "500", "700"], display: "swap" });
+
+// Groups are separated by spacing only (gapBefore = 22px). `hint` is kept for the command palette.
+const NAV: { href: string; label: string; hint: string; gapBefore?: boolean; pendingKey?: "audits" | "notifications" }[] = [
+  { href: "/dashboard", label: "Dashboard", hint: "Analytics & KPIs" },
+  { href: "/audits", label: "Audits", hint: "LC examinations", pendingKey: "audits" },
+  { href: "/documents", label: "Documents", hint: "Uploaded evidence" },
+  { href: "/reports", label: "Reports", hint: "PDF & JSON outputs", gapBefore: true },
+  { href: "/eval-lab", label: "Eval Lab", hint: "AI benchmarks & SFT" },
+  { href: "/notifications", label: "Notifications", hint: "Email & n8n alerts", gapBefore: true, pendingKey: "notifications" },
+  { href: "/team", label: "Team", hint: "Roles & invites" },
+  { href: "/settings", label: "Settings", hint: "Org & AI integration" },
+  { href: "/docs", label: "Docs & Pitch Deck", hint: "YC deck & architecture", gapBefore: true },
 ];
+
+type PendingCounts = { audits: number | null; notifications: number | null };
+
+function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
+  userName: string;
+  roleLabel: string;
+  orgName?: string;
+  onLogout: () => void;
+  counts: PendingCounts;
+}) {
+  const pathname = usePathname();
+  const linkRefs = useRef(new Map<string, HTMLAnchorElement>());
+  const tabRef = useRef<HTMLSpanElement>(null);
+  const [tabPlaced, setTabPlaced] = useState(false);
+  const activeHref = NAV.find((n) => pathname === n.href || pathname.startsWith(n.href + "/"))?.href;
+
+  const placeTab = useCallback(() => {
+    const el = activeHref ? linkRefs.current.get(activeHref) : undefined;
+    if (el && tabRef.current) {
+      tabRef.current.style.transform = `translateY(${el.offsetTop}px)`;
+    }
+  }, [activeHref]);
+
+  useLayoutEffect(() => {
+    placeTab();
+    const raf = requestAnimationFrame(() => setTabPlaced(true));
+    return () => cancelAnimationFrame(raf);
+  }, [placeTab]);
+
+  useEffect(() => {
+    const onResize = () => placeTab();
+    window.addEventListener("resize", onResize);
+    document.fonts?.ready.then(() => placeTab()).catch(() => undefined);
+    return () => window.removeEventListener("resize", onResize);
+  }, [placeTab]);
+
+  return (
+    <nav className={`flex h-full flex-col gap-9 pb-5 pl-4 text-[#eef6f1] ${archivo.className}`} aria-label="Primary navigation">
+      <Link
+        href="/dashboard"
+        className="block pr-[18px] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[#f4d35e] focus-visible:outline-offset-[-4px]"
+      >
+        <span className="text-[23px] font-bold leading-tight">TradeLoom</span>
+        <span className="block text-[12px] font-normal leading-snug text-[#9fc4b7]">
+          UCP 600 audit{orgName ? ` for ${orgName}` : ""}
+        </span>
+      </Link>
+
+      <div className="relative flex-1" data-tour="sidebar-nav">
+        <span
+          ref={tabRef}
+          aria-hidden="true"
+          className={`tl-sidebar-tab pointer-events-none absolute left-0 right-0 top-0 h-[42px] rounded-l-[21px] bg-[#08090a] ${
+            tabPlaced ? "transition-transform duration-[350ms] ease-[cubic-bezier(.3,1.25,.5,1)] motion-reduce:transition-none" : ""
+          } ${activeHref ? "" : "opacity-0"}`}
+        />
+        <ul className="relative">
+          {NAV.map((item) => {
+            const active = item.href === activeHref;
+            const count = item.pendingKey ? counts[item.pendingKey] : null;
+            return (
+              <li key={item.href} className={item.gapBefore ? "mt-[22px]" : undefined}>
+                <Link
+                  ref={(el) => {
+                    if (el) linkRefs.current.set(item.href, el);
+                    else linkRefs.current.delete(item.href);
+                  }}
+                  href={item.href}
+                  data-tour={item.href === "/settings" ? "nav-settings-link" : undefined}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex h-[42px] items-center justify-between px-[18px] text-[15px] leading-[1.4] focus-visible:outline-2 focus-visible:outline-[#f4d35e] focus-visible:outline-offset-[-4px] ${
+                    active ? "font-bold text-[#eef6f1]" : "font-normal text-[#9fc4b7] hover:text-[#eef6f1]"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {typeof count === "number" && count > 0 ? (
+                    <>
+                      <em aria-hidden="true" className="ml-2 -rotate-3 bg-[#f4d35e] px-1.5 text-[13px] font-bold not-italic leading-[1.4] text-[#12463c]">{count}</em>
+                      <span className="sr-only">({count} pending)</span>
+                    </>
+                  ) : null}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <div className="flex items-center gap-3 px-[18px]">
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="truncate text-[15px] font-medium text-[#eef6f1]">{userName}</p>
+          <span className="block text-[12px] font-normal text-[#9fc4b7]">{roleLabel}</span>
+        </div>
+        <button
+          onClick={onLogout}
+          title="Sign out"
+          aria-label="Sign out"
+          className="shrink-0 rounded-md p-2 text-[#9fc4b7] transition-colors duration-150 hover:text-[#eef6f1] focus-visible:outline-2 focus-visible:outline-[#f4d35e] focus-visible:outline-offset-[-4px]"
+        >
+          <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <path d="m16 17 5-5-5-5" />
+            <path d="M21 12H9" />
+          </svg>
+        </button>
+      </div>
+    </nav>
+  );
+}
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
@@ -52,6 +165,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const [pending, setPending] = useState<PendingCounts>({ audits: null, notifications: null });
+
+  useEffect(() => {
+    if (loading || !user) return;
+    let cancelled = false;
+    Promise.allSettled([
+      api.get<DashboardData>("/api/v1/dashboard"),
+      api.get<{ total: number }>("/api/v1/notifications?status=pending&page_size=1"),
+    ]).then(([dash, notif]) => {
+      if (cancelled) return;
+      setPending({
+        audits: dash.status === "fulfilled" ? dash.value.totals.review_required : null,
+        notifications: notif.status === "fulfilled" ? notif.value.total : null,
+      });
+    });
+    return () => { cancelled = true; };
+  }, [loading, user, pathname]);
+
   if (loading || !user) {
     return (
       <div className="flex h-screen items-center justify-center bg-canvas">
@@ -63,85 +194,26 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const role = user.organization?.role ?? "auditor";
   const roleLabel = role.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-  const nav = (
-    <nav className="flex h-full flex-col" aria-label="Primary navigation">
-      {/* Brand */}
-      <Link href="/dashboard" className="flex items-center gap-3 border-b border-line px-5 py-4 transition hover:opacity-90">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#16A6A0]/30 bg-[#0e171b] p-1 shadow-sm">
-          <TradeLoomSymbol size={22} />
-        </div>
-        <div className="leading-tight">
-          <p className="text-[15px] font-semibold tracking-[-0.02em] text-ink">TradeLoom</p>
-          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#36B98A]">UCP-600 Audit</p>
-        </div>
-      </Link>
-
-      {/* Nav links */}
-      <div className="flex-1 overflow-y-auto px-3 py-4" data-tour="sidebar-nav">
-        <p className="px-3 pb-2 text-[10px] font-medium uppercase tracking-[0.2em] text-muted/80">Workspace</p>
-        <ul className="space-y-0.5">
-          {NAV.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(item.href + "/");
-            const Icon = item.icon;
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  data-tour={item.href === "/settings" ? "nav-settings-link" : undefined}
-                  aria-current={active ? "page" : undefined}
-                  className={`group flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition-colors duration-150 ease-unslop focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none ${
-                    active
-                      ? "bg-accent/15 text-[#a8b1f0]"
-                      : "text-muted hover:bg-white/5 hover:text-ink"
-                  }`}
-                >
-                  <Icon width={17} height={17} className={`shrink-0 ${active ? "text-accent" : "text-muted group-hover:text-ink"}`} />
-                  <span className="flex-1">{item.label}</span>
-                  {active && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-
-      {/* User card */}
-      <div className="border-t border-line px-4 py-3.5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/20 text-[12px] font-semibold text-[#a8b1f0]">
-            {user.full_name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}
-          </div>
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-[12px] font-medium text-ink">{user.full_name}</p>
-            <p className="truncate text-[10px] text-muted">{roleLabel}</p>
-          </div>
-          <button
-            onClick={logout}
-            title="Sign out"
-            className="rounded-md p-2 text-muted transition-colors duration-150 hover:bg-interactive hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-            aria-label="Sign out"
-          >
-            <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <path d="m16 17 5-5-5-5" />
-              <path d="M21 12H9" />
-            </svg>
-          </button>
-        </div>
-      </div>
-    </nav>
+  const sidebar = (
+    <SidebarNav
+      userName={user.full_name}
+      roleLabel={roleLabel}
+      orgName={user.organization?.name}
+      onLogout={logout}
+      counts={pending}
+    />
   );
 
   return (
     <div className="flex h-screen overflow-hidden bg-canvas">
       {/* Desktop sidebar */}
-      <aside className="hidden w-60 shrink-0 border-r border-line bg-canvas lg:block">{nav}</aside>
+      <aside className="hidden w-[236px] shrink-0 bg-[#12463c] lg:block">{sidebar}</aside>
 
       {/* Mobile sidebar */}
       {navOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setNavOpen(false)} />
-          <aside className="absolute left-0 top-0 h-full w-64 border-r border-line bg-canvas">{nav}</aside>
+          <aside className="absolute left-0 top-0 h-full w-[236px] bg-[#12463c]">{sidebar}</aside>
         </div>
       )}
 
@@ -151,7 +223,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6">
-          <button className="icon-btn lg:hidden" onClick={() => setNavOpen(true)} aria-label="Open navigation">
+          <button className="icon-btn lg:hidden" onClick={() => setNavOpen(true)} aria-label="Open navigation" aria-expanded={navOpen}>
             <Icons.menu width={18} height={18} />
           </button>
           <div className="min-w-0 flex-1">
