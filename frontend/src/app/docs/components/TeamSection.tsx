@@ -149,7 +149,7 @@ export function TeamSection({ teamName, description, members }: TeamSectionProps
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-elevated px-3 py-1 text-[11px] font-mono text-muted">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-elevated px-3 py-1 text-[11px] font-mono text-muted">
             <span className="h-1.5 w-1.5 rounded-full bg-[#36b98a]" />
             {activeMembers.length === 1 ? "Founder & Lead Architect" : `${activeMembers.length} Core Contributors`}
           </span>

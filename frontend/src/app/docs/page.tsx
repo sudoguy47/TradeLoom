@@ -250,7 +250,7 @@ export default function DocsPage() {
           <div className="flex items-center gap-2">
             {/* Live Telemetry Pill */}
             <div
-              className="hidden lg:flex items-center gap-1.5 rounded-full border border-[#36b98a]/30 bg-[#36b98a]/10 px-2.5 py-1 text-[11px] font-mono text-[#36b98a]"
+              className="hidden lg:flex items-center gap-1.5 rounded-md border border-[#36b98a]/30 bg-[#36b98a]/10 px-2.5 py-1 text-[11px] font-mono text-[#36b98a]"
               title="Real-time telemetry auto-synced with production database"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#36b98a] animate-pulse" />
@@ -412,7 +412,7 @@ export default function DocsPage() {
             {/* HERO */}
             <section className="relative rounded-2xl border border-line bg-surface p-8 sm:p-12 overflow-hidden">
               <div className="max-w-3xl">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#16A6A0]/40 bg-[#16A6A0]/10 px-3 py-1 text-[11px] font-mono font-medium text-[#16A6A0]">
+                <div className="inline-flex items-center gap-2 rounded-md border border-[#16A6A0]/40 bg-[#16A6A0]/10 px-3 py-1 text-[11px] font-mono font-medium text-[#16A6A0]">
                   <span>YC Batch Pitch Deck</span>
                   <span>·</span>
                   <span>Autonomous Trade Finance Infrastructure</span>
@@ -734,7 +734,7 @@ export default function DocsPage() {
                 </div>
 
                 <div className="relative rounded-xl border border-accent bg-surface p-6 flex flex-col justify-between shadow-lg">
-                  <span className="absolute -top-3 right-4 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-mono font-bold text-white uppercase">
+                  <span className="absolute -top-3 right-4 rounded-md bg-accent px-2.5 py-0.5 text-[10px] font-mono font-bold text-white uppercase">
                     Most Popular
                   </span>
                   <div>

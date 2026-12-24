@@ -954,10 +954,10 @@ function ExtractionTab({ audit, canEdit, initialDocId, initialPage, onChanged }:
             <p className="px-1 pb-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted/80">Pages with Fields</p>
             <div className="flex flex-wrap gap-1.5">
               <button onClick={() => setPage("all")} aria-pressed={page === "all"}
-                className={`h-7 rounded-full px-2.5 text-[11px] font-medium transition-colors ${page === "all" ? "bg-accent text-white" : "bg-interactive text-muted hover:text-ink"}`}>All</button>
+                className={`h-7 rounded-md px-2.5 text-[11px] font-medium transition-colors ${page === "all" ? "bg-accent text-white" : "bg-interactive text-muted hover:text-ink"}`}>All</button>
               {pageNumbers.map((p) => (
                 <button key={p} onClick={() => setPage(p)} aria-pressed={page === p}
-                  className={`h-7 w-7 rounded-full text-[11px] font-medium tabular-nums transition-colors ${page === p ? "bg-accent text-white" : "bg-interactive text-muted hover:text-ink"}`}>{p}</button>
+                  className={`h-7 w-7 rounded-md text-[11px] font-medium tabular-nums transition-colors ${page === p ? "bg-accent text-white" : "bg-interactive text-muted hover:text-ink"}`}>{p}</button>
               ))}
             </div>
           </div>
@@ -1404,7 +1404,7 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onNavi
         <span className="label mr-1">Severity</span>
         {SEVERITY_FILTERS.map((f) => (
           <button key={f.value} onClick={() => setSeverity(f.value)} aria-pressed={severity === f.value}
-            className={`h-7 rounded-full px-3 text-[12px] font-medium transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none ${
+            className={`h-7 rounded-md px-3 text-[12px] font-medium transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none ${
               severity === f.value ? "bg-accent text-white" : "bg-surface-elevated text-muted ring-1 ring-inset ring-line hover:text-ink"
             }`}>
             {f.label}
@@ -1433,7 +1433,7 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onNavi
             type="button"
             onClick={handleExportCsv}
             disabled={exporting}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full bg-interactive px-3 text-[11px] font-medium text-ink ring-1 ring-inset ring-line transition-colors hover:bg-white/[0.06] disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-interactive px-3 text-[11px] font-medium text-ink ring-1 ring-inset ring-line transition-colors hover:bg-white/[0.06] disabled:opacity-50"
             title="Export discrepancy findings as CSV"
           >
             {exporting ? <Spinner className="h-3 w-3" /> : <Icons.download width={12} height={12} />}
@@ -1444,7 +1444,7 @@ function FindingsTab({ auditId, findings, documents, canEdit, canApprove, onNavi
             <button
               onClick={handleBatchInvestigate}
               disabled={batchInvestigating}
-              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#1c1e22] px-3 text-[11px] font-medium text-[#f7f8f8] ring-1 ring-inset ring-white/[0.09] transition-colors hover:bg-white/[0.06] disabled:opacity-50"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#1c1e22] px-3 text-[11px] font-medium text-[#f7f8f8] ring-1 ring-inset ring-white/[0.09] transition-colors hover:bg-white/[0.06] disabled:opacity-50"
             >
               {batchInvestigating ? (
                 <>
@@ -1791,7 +1791,7 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onNavig
 
               <div className="flex items-center gap-2">
                 {investigation && (
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                  <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-medium ${
                     investigation.status === "completed" ? "bg-ok/15 text-ok"
                     : investigation.status === "inconclusive" ? "bg-warn/15 text-warn"
                     : "bg-danger/15 text-danger"
@@ -1940,7 +1940,7 @@ function FindingCard({ finding, expanded, onToggle, canEdit, canApprove, onNavig
                 <div className="flex items-center gap-2">
                   <span className="text-[12px] font-semibold text-ink">Independent Verification Pipeline</span>
                   {verification && (
-                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-medium ${
                       verification.final_investigation_status === "VERIFIED"
                         ? "bg-ok/15 text-ok"
                         : verification.final_investigation_status === "CONFLICTING_EVIDENCE" || verification.final_investigation_status === "REGULATORY_REFERENCE_UNVERIFIED"

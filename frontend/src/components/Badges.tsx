@@ -26,6 +26,15 @@ const STATUS_LABELS: Record<AuditStatus, string> = {
 
 export function AuditStatusBadge({ status }: { status: AuditStatus | string }) {
   const key = (status in STATUS_STYLES ? status : "draft") as AuditStatus;
+  if (key === "review_required") {
+    // Boxy solid warning yellow (matches the sidebar pending-count badge)
+    // instead of the translucent pill used by the other statuses.
+    return (
+      <span className="chip rounded-md bg-warn font-semibold text-[#161719]">
+        {STATUS_LABELS[key]}
+      </span>
+    );
+  }
   return (
     <span className={`chip ${STATUS_STYLES[key]}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" aria-hidden="true" />

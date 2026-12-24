@@ -124,7 +124,7 @@ export function CrossDocumentComparison({
               <button
                 type="button"
                 onClick={() => setStateFilter("all")}
-                className={`rounded-full px-2.5 py-1 font-medium transition-colors ${
+                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
                   stateFilter === "all" ? "bg-accent text-white" : "bg-surface-elevated text-muted hover:text-ink"
                 }`}
               >
@@ -133,7 +133,7 @@ export function CrossDocumentComparison({
               <button
                 type="button"
                 onClick={() => setStateFilter(stateFilter === "mismatch" ? "all" : "mismatch")}
-                className={`flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors ${
+                className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
                   stateFilter === "mismatch" ? "bg-danger text-white" : "bg-danger/10 text-[#f0a3a3] hover:bg-danger/20"
                 }`}
               >
@@ -143,7 +143,7 @@ export function CrossDocumentComparison({
               <button
                 type="button"
                 onClick={() => setStateFilter(stateFilter === "match" ? "all" : "match")}
-                className={`flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors ${
+                className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
                   stateFilter === "match" ? "bg-ok text-white" : "bg-ok/10 text-[#72d49e] hover:bg-ok/20"
                 }`}
               >
@@ -153,7 +153,7 @@ export function CrossDocumentComparison({
               <button
                 type="button"
                 onClick={() => setStateFilter(stateFilter === "partial" ? "all" : "partial")}
-                className={`flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors ${
+                className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
                   stateFilter === "partial" ? "bg-warn text-surface" : "bg-warn/10 text-warn hover:bg-warn/20"
                 }`}
               >

@@ -56,7 +56,7 @@ export function RestrictedDocsNotice({
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-[11px] font-mono font-medium text-warning">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-[11px] font-mono font-medium text-warning">
             <span className="h-1.5 w-1.5 rounded-full bg-warning animate-pulse" />
             Scheduled
           </span>

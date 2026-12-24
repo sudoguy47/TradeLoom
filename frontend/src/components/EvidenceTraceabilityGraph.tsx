@@ -175,7 +175,7 @@ export function EvidenceTraceabilityGraph({
             <h3 className="text-[14px] font-semibold text-ink">Evidence Traceability Graph</h3>
             {graph && (
               <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-[11px] font-medium ${
                   graph.integrity_verified ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"
                 }`}
               >

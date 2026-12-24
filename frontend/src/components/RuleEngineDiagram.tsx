@@ -169,7 +169,7 @@ export function RuleEngineDiagram({ comparisonRows }: { comparisonRows: Comparis
                 key={c}
                 onClick={() => setCategory(c)}
                 aria-pressed={category === c}
-                className={`h-7 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors ${category === c ? "bg-accent text-white" : "bg-interactive text-muted hover:text-ink"}`}
+                className={`h-7 rounded-md px-2.5 text-[11px] font-medium capitalize transition-colors ${category === c ? "bg-accent text-white" : "bg-interactive text-muted hover:text-ink"}`}
               >
                 {c}
               </button>

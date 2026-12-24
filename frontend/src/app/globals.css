@@ -131,7 +131,7 @@
     @apply border-accent text-ink;
   }
   .chip {
-    @apply inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium;
+    @apply inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[11px] font-medium;
   }
 
   /* Status tones — translucent fills on dark, 1px luminance rings, never color-only meaning */

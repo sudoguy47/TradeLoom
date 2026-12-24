@@ -153,7 +153,7 @@ export function DocumentRelationshipGraph({
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-info" aria-hidden="true" />Processing</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-warn" aria-hidden="true" />Confirm type</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-danger" aria-hidden="true" />Failed</span>
-        <span className="ml-auto flex items-center gap-1.5"><span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger/20 px-1 text-[9px] font-semibold text-[#f0a3a3]">n</span> related findings · click a document to open</span>
+        <span className="ml-auto flex items-center gap-1.5"><span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-md bg-danger/20 px-1 text-[9px] font-semibold text-[#f0a3a3]">n</span> related findings · click a document to open</span>
       </div>
     </div>
   );
