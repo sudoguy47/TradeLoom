@@ -1,0 +1,80 @@
+# TradeLoom - Unsloth Studio Load YAML
+# How to use:
+#   1. Studio -> Configuration card -> Load YAML -> select THIS file.
+#   2. This file only sets training / lora / logging sections.
+#      Studio ignores top-level model/dataset keys on import, so set these by hand:
+#        Model:  Qwen2.5-3B-Instruct (unsloth mirror is fine), Method: QLoRA, Train as: Language model
+#        Dataset: tradeloom_train_messages.jsonl  (1987 rows)
+#        Eval dataset: tradeloom_validation_messages.jsonl (249 rows)
+#        Target Format: ChatML
+#        Project Name: tradeloom-qlora
+#   3. After loading, verify Run preview: Batch 2 x 8 = 16, LR 1e-4, Context 3,072, Length 3 epochs.
+#   4. Preview tokens: expect "Assistant completions only", packing OFF, Sample 1 ~32% trained.
+#
+# Key names follow current Studio serializeConfigToYaml (training.num_epochs,
+# training.batch_size, lora.lora_r, ...). Older alias keys (num_train_epochs,
+# per_device_train_batch_size, r, ...) are included with identical values so
+# older Studio versions pick them up too; unknown keys are ignored by Studio.
+# Values mirror ../config.yaml + studio_settings.yaml (the GUI guide).
+
+training:
+  max_seq_length: 3072
+  context_length: 3072
+  num_epochs: 3
+  num_train_epochs: 3
+  max_steps: 0
+  learning_rate: 0.0001
+  batch_size: 2
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 8
+  gradient_accumulation: 8
+  warmup_steps: 11
+  save_steps: 100
+  save_total_limit: 3
+  eval_steps: 100
+  early_stopping_patience: 0
+  weight_decay: 0.01
+  random_seed: 3407
+  seed: 3407
+  packing: false
+  train_on_completions: true
+  gradient_checkpointing: "unsloth"
+  optim: "adamw_8bit"
+  optimizer: "adamw_8bit"
+  lr_scheduler_type: "cosine"
+  lr_scheduler: "cosine"
+  # Memory tab (defaults from Studio screenshots, left unchanged)
+  offload_layers: "auto"
+  prefetch_depth: 2
+  offload_expert_lora_lower_rank: false
+  offload_optimizer_state: false
+  async_checkpoint: false
+  qat_scheme: null
+  qat_distill: 0
+
+lora:
+  lora_r: 16
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  dropout: 0.05
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
+  use_rslora: false
+  use_loftq: false
+  use_dora: false
+  use_pissa: false
+
+logging:
+  enable_wandb: false
+  wandb_project: "tradeloom"
+  enable_tensorboard: false
+  tensorboard_dir: "runs"
+  log_frequency: 10
+  report_to: "none"
