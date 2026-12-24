@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { useAuth } from "@/lib/auth";
 import { useTour } from "./TourGuide";
 import { Icons } from "./Icons";
+import { TradeLoomLogo } from "./TradeLoomLogo";
 import { Spinner } from "./ConfidenceBar";
 import { api } from "@/lib/api";
 import type { AuditSummary, DashboardData, ListResponse } from "@/lib/types";
@@ -29,10 +30,9 @@ const NAV: { href: string; label: string; hint: string; icon: typeof Icons.dashb
 
 type PendingCounts = { audits: number | null; notifications: number | null };
 
-function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
+function SidebarNav({ userName, roleLabel, onLogout, counts }: {
   userName: string;
   roleLabel: string;
-  orgName?: string;
   onLogout: () => void;
   counts: PendingCounts;
 }) {
@@ -67,12 +67,9 @@ function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
       <Link
         href="/dashboard"
         prefetch={true}
-        className="block pr-[18px] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[#5e6ad2] focus-visible:outline-offset-[-4px]"
+        className="mt-4 block pr-[18px] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[#5e6ad2] focus-visible:outline-offset-[-4px]"
       >
-        <span className="text-[23px] font-bold leading-tight">TradeLoom</span>
-        <span className="block text-[12px] font-normal leading-snug text-[#9297a1]">
-          UCP 600 audit{orgName ? ` for ${orgName}` : ""}
-        </span>
+        <TradeLoomLogo width={184} textColor="#f7f8f8" aria-label="TradeLoom" className="block" />
       </Link>
 
       <div className="relative flex-1" data-tour="sidebar-nav">
@@ -233,7 +230,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     <SidebarNav
       userName={user.full_name}
       roleLabel={roleLabel}
-      orgName={user.organization?.name}
       onLogout={logout}
       counts={pending}
     />
@@ -284,7 +280,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             title="Start Interactive Product Tour (Esc to exit)"
             aria-label="Start interactive product tour"
           >
-            <Icons.sparkles width={13} height={13} className="text-accent" />
+            <Icons.compass width={14} height={14} />
             <span className="hidden sm:inline">Product Tour</span>
           </button>
           <Link href="/audits/new" prefetch={true} className="btn-primary h-8 text-[12px]" data-tour="new-audit-header">

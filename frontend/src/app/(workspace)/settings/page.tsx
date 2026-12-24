@@ -239,9 +239,9 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
       ) : (
         <form onSubmit={save} className="mt-5 space-y-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
+            <div className="flex flex-col">
               <label htmlFor="aiProvider" className="label mb-1.5 block">Default Provider</label>
-              <select id="aiProvider" value={provider} onChange={(e) => { setProvider(e.target.value); setSelectedProvider(e.target.value || "openai"); setTestResult(null); }} className="input h-10">
+              <select id="aiProvider" value={provider} onChange={(e) => { setProvider(e.target.value); setSelectedProvider(e.target.value || "openai"); setTestResult(null); }} className="input min-h-10 flex-1">
                 <option value="">Offline (deterministic — no key)</option>
                 <option value="openai">OpenAI (GPT)</option>
                 <option value="gemini">Google Gemini</option>
@@ -250,20 +250,32 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
                 <option value="llama">Local Model (Ollama / Llama)</option>
               </select>
             </div>
-            <label className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 transition ${enabled ? "border-brand-500 bg-accent/10" : "border-line bg-surface-elevated"}`}>
-              <span>
-                <span className="block text-[12px] font-semibold text-ink">Enable AI Gateway</span>
-                <span className="block text-[10px] text-muted">Runs extraction &amp; investigation</span>
-              </span>
-              <input type="checkbox" className="h-5 w-5 accent-[#14667A]" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-            </label>
-            <label className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 transition ${localOnlyPolicy ? "border-brand-500 bg-accent/10" : "border-line bg-surface-elevated"}`}>
-              <span>
-                <span className="block text-[12px] font-semibold text-ink">Local-Only Privacy Policy</span>
-                <span className="block text-[10px] text-muted">Block cloud LLM egress</span>
-              </span>
-              <input type="checkbox" className="h-5 w-5 accent-[#14667A]" checked={localOnlyPolicy} onChange={(e) => setLocalOnlyPolicy(e.target.checked)} />
-            </label>
+            <div className="flex flex-col">
+              <span className="label mb-1.5 block select-none opacity-0" aria-hidden="true">Default Provider</span>
+              <label className={`flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 transition ${enabled ? "border-brand-500 bg-accent/10" : "border-line bg-surface-elevated"}`}>
+                <span>
+                  <span className="block text-[12px] font-semibold text-ink">Enable AI Gateway</span>
+                  <span className="block text-[10px] text-muted">Runs extraction &amp; investigation</span>
+                </span>
+                <span className="relative inline-flex shrink-0 items-center">
+                  <input type="checkbox" className="peer sr-only" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} aria-label="Enable AI Gateway" />
+                  <span aria-hidden="true" className={`h-[22px] w-10 rounded-full border transition-colors duration-150 ease-unslop motion-reduce:transition-none peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-accent ${enabled ? "border-accent bg-accent" : "border-line bg-interactive"} after:absolute after:left-[2px] after:top-1/2 after:h-4 after:w-4 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-card after:transition-transform after:duration-150 after:ease-unslop after:motion-reduce:transition-none ${enabled ? "after:translate-x-[18px]" : "after:translate-x-0"}`} />
+                </span>
+              </label>
+            </div>
+            <div className="flex flex-col">
+              <span className="label mb-1.5 block select-none opacity-0" aria-hidden="true">Default Provider</span>
+              <label className={`flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 transition ${localOnlyPolicy ? "border-brand-500 bg-accent/10" : "border-line bg-surface-elevated"}`}>
+                <span>
+                  <span className="block text-[12px] font-semibold text-ink">Local-Only Privacy Policy</span>
+                  <span className="block text-[10px] text-muted">Block cloud LLM egress</span>
+                </span>
+                <span className="relative inline-flex shrink-0 items-center">
+                  <input type="checkbox" className="peer sr-only" checked={localOnlyPolicy} onChange={(e) => setLocalOnlyPolicy(e.target.checked)} aria-label="Local-Only Privacy Policy" />
+                  <span aria-hidden="true" className={`h-[22px] w-10 rounded-full border transition-colors duration-150 ease-unslop motion-reduce:transition-none peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-accent ${localOnlyPolicy ? "border-accent bg-accent" : "border-line bg-interactive"} after:absolute after:left-[2px] after:top-1/2 after:h-4 after:w-4 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-card after:transition-transform after:duration-150 after:ease-unslop after:motion-reduce:transition-none ${localOnlyPolicy ? "after:translate-x-[18px]" : "after:translate-x-0"}`} />
+                </span>
+              </label>
+            </div>
           </div>
 
           <div>
@@ -651,7 +663,7 @@ export default function SettingsPage() {
                 onClick={startTour}
                 className="btn-secondary h-9 gap-2 text-[12px]"
               >
-                <Icons.sparkles width={14} height={14} className="text-accent" />
+                <Icons.compass width={14} height={14} />
                 <span>Replay Product Tour</span>
               </button>
             </div>

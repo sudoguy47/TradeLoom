@@ -159,14 +159,15 @@ export default function DashboardPage() {
     else { setSortKey(key); setSortDir(-1); }
   };
 
+  // Single solid brand color (logo teal #16A6A0) for every KPI box.
   const kpis = [
-    { label: "Total Audits", value: totals?.audits, href: "/audits", icon: Icons.audits, tone: "text-ink" },
-    { label: "Completed", value: totals?.completed, href: "/audits?status=completed", icon: Icons.check, tone: "text-ok" },
-    { label: "Awaiting Review", value: totals?.review_required, href: "/audits?status=review_required", icon: Icons.alert, tone: "text-warn" },
-    { label: "Open Findings", value: totals?.open_findings, href: "/audits", icon: Icons.info, tone: "text-warn" },
-    { label: "High / Critical", value: totals?.potential_discrepancies, href: "/audits", icon: Icons.alert, tone: "text-danger" },
-    { label: "Doc Success", value: analytics?.document_success_rate == null ? undefined : `${analytics.document_success_rate}%`, href: "/documents", icon: Icons.documents, tone: "text-ok" },
-    { label: "Avg Completion", value: fmtDuration(analytics?.avg_completion_seconds ?? null), href: "/audits?status=completed", icon: Icons.refresh, tone: "text-info" },
+    { label: "Total Audits", value: totals?.audits, href: "/audits", icon: Icons.audits, tone: "bg-[#16A6A0]" },
+    { label: "Completed", value: totals?.completed, href: "/audits?status=completed", icon: Icons.check, tone: "bg-[#16A6A0]" },
+    { label: "Awaiting Review", value: totals?.review_required, href: "/audits?status=review_required", icon: Icons.alert, tone: "bg-[#16A6A0]" },
+    { label: "Open Findings", value: totals?.open_findings, href: "/audits", icon: Icons.info, tone: "bg-[#16A6A0]" },
+    { label: "High / Critical", value: totals?.potential_discrepancies, href: "/audits", icon: Icons.alert, tone: "bg-[#16A6A0]" },
+    { label: "Doc Success", value: analytics?.document_success_rate == null ? undefined : `${analytics.document_success_rate}%`, href: "/documents", icon: Icons.documents, tone: "bg-[#16A6A0]" },
+    { label: "Avg Completion", value: fmtDuration(analytics?.avg_completion_seconds ?? null), href: "/audits?status=completed", icon: Icons.refresh, tone: "bg-[#16A6A0]" },
   ];
 
   return (
@@ -206,13 +207,13 @@ export default function DashboardPage() {
           {kpis.map((k) => {
             const Icon = k.icon;
             return (
-              <Link key={k.label} href={k.href} className="card group flex flex-col justify-between gap-2 p-3 transition-colors hover:border-white/20 motion-reduce:transition-none">
+              <Link key={k.label} href={k.href} className={`group flex flex-col justify-between gap-2 rounded-lg border border-transparent p-3 text-[#161719] shadow-card transition-[filter] duration-150 ease-unslop hover:brightness-110 motion-reduce:transition-none ${k.tone}`}>
                 <span className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted">{k.label}</span>
-                  <Icon width={14} height={14} className="shrink-0 text-muted/70 transition-colors group-hover:text-accent" aria-hidden="true" />
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#161719]/70">{k.label}</span>
+                  <Icon width={14} height={14} className="shrink-0 text-[#161719]/60 transition-colors group-hover:text-[#161719]" aria-hidden="true" />
                 </span>
-                <span className={`text-[24px] font-semibold leading-none tabular-nums tracking-[-0.02em] ${k.tone}`}>
-                  {k.value ?? <span className="text-muted/40">—</span>}
+                <span className="text-[24px] font-semibold leading-none tabular-nums tracking-[-0.02em]">
+                  {k.value ?? <span className="text-[#161719]/40">—</span>}
                 </span>
               </Link>
             );
