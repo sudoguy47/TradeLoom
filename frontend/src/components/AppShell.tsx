@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Archivo } from "next/font/google";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useTour } from "./TourGuide";
 import { Icons } from "./Icons";
@@ -66,6 +66,7 @@ function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
     <nav className={`flex h-full flex-col gap-9 pb-5 pl-4 text-[#f7f8f8] ${archivo.className}`} aria-label="Primary navigation">
       <Link
         href="/dashboard"
+        prefetch={true}
         className="block pr-[18px] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[#5e6ad2] focus-visible:outline-offset-[-4px]"
       >
         <span className="text-[23px] font-bold leading-tight">TradeLoom</span>
@@ -95,6 +96,7 @@ function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
                     else linkRefs.current.delete(item.href);
                   }}
                   href={item.href}
+                  prefetch={true}
                   data-tour={item.href === "/settings" ? "nav-settings-link" : undefined}
                   aria-current={active ? "page" : undefined}
                   className={`group flex h-[42px] items-center justify-between px-[18px] text-[15px] leading-[1.4] focus-visible:outline-2 focus-visible:outline-[#5e6ad2] focus-visible:outline-offset-[-4px] ${
@@ -140,7 +142,25 @@ function SidebarNav({ userName, roleLabel, orgName, onLogout, counts }: {
   );
 }
 
+const ShellContext = createContext(false);
+
+/**
+ * Persistent workspace chrome. Rendered once by the (workspace) route-group
+ * layout, so the sidebar/header survive client-side navigations instead of
+ * remounting — with a flash and badge refetch — on every page change. Pages
+ * that still wrap themselves in <AppShell> degrade to a pass-through.
+ */
 export default function AppShell({ children }: { children: React.ReactNode }) {
+  const nested = useContext(ShellContext);
+  if (nested) return <>{children}</>;
+  return (
+    <ShellContext.Provider value={true}>
+      <AppShellInner>{children}</AppShellInner>
+    </ShellContext.Provider>
+  );
+}
+
+function AppShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
   const { startTour } = useTour();
   const pathname = usePathname();
@@ -174,18 +194,27 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loading || !user) return;
     let cancelled = false;
-    Promise.allSettled([
-      api.get<DashboardData>("/api/v1/dashboard"),
-      api.get<{ total: number }>("/api/v1/notifications?status=pending&page_size=1"),
-    ]).then(([dash, notif]) => {
-      if (cancelled) return;
-      setPending({
-        audits: dash.status === "fulfilled" ? dash.value.totals.review_required : null,
-        notifications: notif.status === "fulfilled" ? notif.value.total : null,
+    const loadCounts = () => {
+      Promise.allSettled([
+        api.get<DashboardData>("/api/v1/dashboard"),
+        api.get<{ total: number }>("/api/v1/notifications?status=pending&page_size=1"),
+      ]).then(([dash, notif]) => {
+        if (cancelled) return;
+        setPending({
+          audits: dash.status === "fulfilled" ? dash.value.totals.review_required : null,
+          notifications: notif.status === "fulfilled" ? notif.value.total : null,
+        });
       });
-    });
-    return () => { cancelled = true; };
-  }, [loading, user, pathname]);
+    };
+    loadCounts();
+    // The shell persists across navigations, so refresh the badges quietly on
+    // an interval instead of refetching both endpoints on every route change.
+    const interval = window.setInterval(loadCounts, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [loading, user]);
 
   if (loading || !user) {
     return (
@@ -256,7 +285,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Icons.sparkles width={13} height={13} className="text-accent" />
             <span className="hidden sm:inline">Product Tour</span>
           </button>
-          <Link href="/audits/new" className="btn-primary h-8 text-[12px]" data-tour="new-audit-header">
+          <Link href="/audits/new" prefetch={true} className="btn-primary h-8 text-[12px]" data-tour="new-audit-header">
             <Icons.plus width={15} height={15} />
             <span className="hidden sm:inline">New Audit</span>
           </Link>

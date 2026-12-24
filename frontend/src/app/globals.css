@@ -173,6 +173,12 @@
   }
   .surface-inset { @apply rounded-md border border-line bg-surface-elevated; }
 
+  /* Editorial serif for the light sign-in page (reference-led); falls back to Georgia — no webfont dependency */
+  .serif-display {
+    font-family: "Playfair Display", Georgia, "Times New Roman", Times, serif;
+    letter-spacing: -0.01em;
+  }
+
   @keyframes fadeSlideUp {
     from {
       opacity: 0;

@@ -5,6 +5,21 @@ const TOKEN_KEY = "tradeloom.token";
 const REFRESH_KEY = "tradeloom.refresh";
 const USER_KEY = "tradeloom.user";
 
+/*
+ * Short-lived GET cache + in-flight dedupe. Pages fetch in useEffect on every
+ * mount, so without this each navigation flashed a spinner while refetching
+ * identical data (e.g. /dashboard is requested by both the shell badges and
+ * the dashboard page). Repeat navigations within the TTL paint instantly;
+ * any mutation (POST/PATCH/PUT/DELETE) or session change invalidates it.
+ * Only successful responses stay cached — rejections evict immediately.
+ */
+const GET_CACHE_TTL_MS = 15_000;
+const getCache = new Map<string, { expiresAt: number; promise: Promise<unknown> }>();
+
+function invalidateGetCache() {
+  getCache.clear();
+}
+
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem(TOKEN_KEY);
@@ -16,12 +31,14 @@ export function getStoredUser(): string | null {
 }
 
 export function storeSession(access: string, refresh: string, user: unknown) {
+  invalidateGetCache();
   window.localStorage.setItem(TOKEN_KEY, access);
   window.localStorage.setItem(REFRESH_KEY, refresh);
   window.localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
 export function clearSession() {
+  invalidateGetCache();
   window.localStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(REFRESH_KEY);
   window.localStorage.removeItem(USER_KEY);
@@ -36,6 +53,24 @@ function handleUnauthorized(): never {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
+  if (method !== "GET") {
+    // A mutation can change any read model; drop cached GETs up front.
+    invalidateGetCache();
+    return fetchJson<T>(path, init);
+  }
+  const key = `${getToken() ?? ""}:${path}`;
+  const hit = getCache.get(key);
+  if (hit && hit.expiresAt > Date.now()) return hit.promise as Promise<T>;
+  const promise = fetchJson<T>(path, init);
+  getCache.set(key, { expiresAt: Date.now() + GET_CACHE_TTL_MS, promise });
+  promise.catch(() => {
+    if (getCache.get(key)?.promise === promise) getCache.delete(key);
+  });
+  return promise;
+}
+
+async function fetchJson<T>(path: string, init: RequestInit): Promise<T> {
   const headers = new Headers(init.headers);
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);

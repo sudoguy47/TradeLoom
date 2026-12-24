@@ -98,6 +98,7 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
   const [testing, setTesting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [selectedProvider, setSelectedProvider] = useState("openai");
 
   const load = async () => {
     if (!isAdmin) return;
@@ -110,6 +111,7 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
       if (uData) setUsage(uData);
       setEnabled(data.enabled);
       setProvider(data.provider);
+      setSelectedProvider(data.provider || "openai");
       setLocalOnlyPolicy(Boolean(data.local_only_policy));
       const nextModels: Record<string, string> = {
         openai: data.openai_model || "gpt-4o-mini",
@@ -186,7 +188,7 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
     }
   }
 
-  const activeProvider = (provider && provider !== "" ? provider : "openai");
+  const activeProvider = selectedProvider;
   const activeModel = modelsByProv[activeProvider] || "";
   const storedEntry = ai?.providers?.find((p) => p.provider === activeProvider);
   const activeKeyPresent = activeProvider === "llama" || Boolean(keysByProv[activeProvider]?.trim()) || Boolean(storedEntry?.key_set);
@@ -239,7 +241,7 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <label htmlFor="aiProvider" className="label mb-1.5 block">Default Provider</label>
-              <select id="aiProvider" value={provider} onChange={(e) => { setProvider(e.target.value); setTestResult(null); }} className="input h-10">
+              <select id="aiProvider" value={provider} onChange={(e) => { setProvider(e.target.value); setSelectedProvider(e.target.value || "openai"); setTestResult(null); }} className="input h-10">
                 <option value="">Offline (deterministic — no key)</option>
                 <option value="openai">OpenAI (GPT)</option>
                 <option value="gemini">Google Gemini</option>
@@ -264,56 +266,101 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
             </label>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {ALL_PROVIDER_KEYS.map((pKey) => {
-              const pInfo = ai.providers?.find((x) => x.provider === pKey);
-              return (
-                <fieldset key={pKey} className={`rounded-xl border p-4 transition ${provider === pKey ? "border-brand-400 bg-surface-elevated ring-1 ring-brand-200" : "border-line bg-surface-elevated/50"}`}>
-                  <legend className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">{PROVIDER_LABELS[pKey]}</legend>
-                  <label className="label mb-1 block">Model</label>
+          <div>
+            <p className="label mb-2">Providers</p>
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="AI providers">
+              {ALL_PROVIDER_KEYS.map((pKey) => {
+                const pInfo = ai.providers?.find((x) => x.provider === pKey);
+                const isSelected = pKey === selectedProvider;
+                const keyReady = pKey === "llama" || Boolean(pInfo?.key_set);
+                return (
+                  <button
+                    key={pKey}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => { setSelectedProvider(pKey); setTestResult(null); }}
+                    className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-[12px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent ${
+                      isSelected
+                        ? "border-accent/50 bg-accent/10 text-ink"
+                        : "border-line bg-surface-elevated text-muted hover:text-ink"
+                    }`}
+                  >
+                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${keyReady ? "bg-[#4cb782]" : "bg-muted/50"}`} />
+                    {PROVIDER_LABELS[pKey]}
+                    {provider === pKey && <span className="chip bg-accent/10 text-[#a8b1f0] ring-1 ring-inset ring-brand-200">Default</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 rounded-xl border border-line bg-surface-elevated p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[13px] font-semibold text-ink">{PROVIDER_LABELS[selectedProvider]}</p>
+                {provider === selectedProvider ? (
+                  <span className="chip bg-accent/10 text-[#a8b1f0] ring-1 ring-inset ring-brand-200">Default provider</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-secondary h-7 px-2.5 text-[11px]"
+                    onClick={() => { setProvider(selectedProvider); setTestResult(null); }}
+                  >
+                    Set as default provider
+                  </button>
+                )}
+              </div>
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="providerModel" className="label mb-1.5 block">Model</label>
                   <input
-                    value={modelsByProv[pKey] || ""}
-                    onChange={(e) => setModelsByProv({ ...modelsByProv, [pKey]: e.target.value })}
+                    id="providerModel"
+                    value={modelsByProv[selectedProvider] || ""}
+                    onChange={(e) => setModelsByProv({ ...modelsByProv, [selectedProvider]: e.target.value })}
                     className="input h-9 font-mono text-[12px]"
                   />
-                  {pKey === "llama" ? (
-                    <>
-                      <label className="label mb-1 mt-3 block">Local Endpoint Base URL</label>
-                      <input
-                        value={llamaUrl}
-                        onChange={(e) => setLlamaUrl(e.target.value)}
-                        className="input h-9 font-mono text-[12px]"
-                        placeholder="http://localhost:11434/v1"
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <label className="label mb-1 mt-3 block">
-                        API Key {pInfo?.key_set && <span className="ml-1 normal-case text-[#7fd3a5]">· stored ••••{pInfo.key_hint}</span>}
-                      </label>
-                      <input
-                        type="password"
-                        autoComplete="off"
-                        value={keysByProv[pKey] || ""}
-                        onChange={(e) => setKeysByProv({ ...keysByProv, [pKey]: e.target.value })}
-                        className="input h-9 font-mono text-[12px]"
-                        placeholder={pInfo?.key_set ? "Enter a new key to replace" : "Enter API key…"}
-                      />
-                      {pInfo?.key_set && (
-                        <button type="button" className="btn-ghost mt-2 h-7 px-2 text-[11px] text-[#f0a3a3]" onClick={() => clearKey(pKey)}>
-                          Remove stored key
-                        </button>
-                      )}
-                    </>
-                  )}
-                </fieldset>
-              );
-            })}
+                </div>
+                {selectedProvider === "llama" ? (
+                  <div>
+                    <label htmlFor="llamaBaseUrl" className="label mb-1.5 block">Local Endpoint Base URL</label>
+                    <input
+                      id="llamaBaseUrl"
+                      value={llamaUrl}
+                      onChange={(e) => setLlamaUrl(e.target.value)}
+                      className="input h-9 font-mono text-[12px]"
+                      placeholder="http://localhost:11434/v1"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="providerApiKey" className="label mb-1.5 block">
+                      API Key {storedEntry?.key_set && <span className="ml-1 normal-case text-[#7fd3a5]">· stored ••••{storedEntry.key_hint}</span>}
+                    </label>
+                    <input
+                      id="providerApiKey"
+                      type="password"
+                      autoComplete="off"
+                      value={keysByProv[selectedProvider] || ""}
+                      onChange={(e) => setKeysByProv({ ...keysByProv, [selectedProvider]: e.target.value })}
+                      className="input h-9 font-mono text-[12px]"
+                      placeholder={storedEntry?.key_set ? "Enter a new key to replace" : "Enter API key…"}
+                    />
+                    {storedEntry?.key_set && (
+                      <button type="button" className="btn-ghost mt-2 h-7 px-2 text-[11px] text-[#f0a3a3]" onClick={() => clearKey(selectedProvider)}>
+                        Remove stored key
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div className="rounded-xl border border-line bg-surface-elevated p-4">
-            <p className="label mb-2">Task Routing Overrides</p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <details className="group rounded-xl border border-line bg-surface-elevated p-4">
+            <summary className="label flex cursor-pointer list-none items-center justify-between">
+              Task Routing Overrides
+              <span aria-hidden="true" className="text-[14px] leading-none transition-transform duration-150 group-open:rotate-180">▾</span>
+            </summary>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               {(["extraction", "investigation", "verification"] as const).map((task) => (
                 <div key={task}>
                   <label className="label mb-1 block capitalize">{task}</label>
@@ -335,7 +382,7 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
                 </div>
               ))}
             </div>
-          </div>
+          </details>
 
           {usage && (
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface-elevated p-4 sm:grid-cols-4">
@@ -353,7 +400,7 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
             <button
               type="button"
               onClick={test}
-              disabled={testing || !activeKeyPresent || provider === ""}
+              disabled={testing || !activeKeyPresent}
               className="btn-secondary h-9 text-[12px]"
             >
               {testing ? <Spinner className="h-4 w-4" /> : <Icons.refresh width={15} height={15} />}
@@ -395,6 +442,7 @@ export default function SettingsPage() {
   const [passwordNote, setPasswordNote] = useState<string | null>(null);
 
   const [ruleset, setRuleset] = useState<Ruleset | null>(null);
+  const [showAllRules, setShowAllRules] = useState(false);
 
   useEffect(() => {
     api.get<OrgInfo>("/api/v1/org").then((o) => { setOrg(o); setOrgName(o.name); setRetentionDays(o.retention_days); }).catch(() => undefined);
@@ -450,7 +498,7 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+      <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6">
         <h1 className="text-[22px] font-bold tracking-tight text-ink">Settings</h1>
         <p className="mt-0.5 text-[12px] text-muted">AI provider, organization, profile, security and the ruleset applied to every audit.</p>
 
@@ -458,6 +506,9 @@ export default function SettingsPage() {
           {/* AI integration (top of settings — the MVP differentiator) */}
           <AiIntegrationSection isAdmin={isAdmin} />
 
+          {/* Organized two-column grid: account/workspace forms left, reference panels right */}
+          <div className="grid items-start gap-5 xl:grid-cols-2">
+            <div className="space-y-5">
           {/* Organization */}
           <section className="card p-6">
             <div className="flex items-center justify-between gap-3">
@@ -530,7 +581,8 @@ export default function SettingsPage() {
               </div>
             </form>
           </section>
-
+            </div>
+            <div className="space-y-5">
           {/* Ruleset transparency */}
           <section className="card p-6">
             <h2 className="text-[15px] font-bold text-ink">Ruleset Applied to Every Audit</h2>
@@ -549,7 +601,7 @@ export default function SettingsPage() {
                       <tr><th className="th">Check</th><th className="th">Title</th><th className="th">Reference</th></tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
-                      {ruleset.rules.map((r) => (
+                      {(showAllRules ? ruleset.rules : ruleset.rules.slice(0, 6)).map((r) => (
                         <tr key={r.id}>
                           <td className="td font-mono text-[11px] text-muted">{r.id}</td>
                           <td className="td text-[12px] text-ink/80">{r.title}</td>
@@ -559,6 +611,26 @@ export default function SettingsPage() {
                     </tbody>
                   </table>
                 </div>
+                {ruleset.rules.length > 6 && (
+                  <div className="mt-4 flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllRules((v) => !v)}
+                      aria-expanded={showAllRules}
+                      className="btn-secondary h-9 gap-2 text-[12px]"
+                    >
+                      <Icons.chevronDown
+                        width={14}
+                        height={14}
+                        className={`transition-transform duration-150 ease-unslop motion-reduce:transition-none ${showAllRules ? "rotate-180" : ""}`}
+                      />
+                      {showAllRules ? "Show less" : `Show more (${ruleset.rules.length - 6} more checks)`}
+                    </button>
+                    <p className="tabular text-[11px] text-muted">
+                      Showing {showAllRules ? ruleset.rules.length : 6} of {ruleset.rules.length} checks
+                    </p>
+                  </div>
+                )}
               </>
             ) : (
               <div className="flex justify-center py-6"><Spinner className="h-6 w-6" /></div>
@@ -597,6 +669,8 @@ export default function SettingsPage() {
             </ul>
             <p className="mt-4 border-t border-line pt-3 text-[10px] uppercase tracking-wider text-muted">TradeLoom v1.0.0 · UCP-600 Audit · Demo environment</p>
           </section>
+            </div>
+          </div>
         </div>
       </div>
     </AppShell>

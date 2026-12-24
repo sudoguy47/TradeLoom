@@ -10,6 +10,7 @@ import React, {
   useState,
 } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { useAuth } from "@/lib/auth";
 import { Icons } from "./Icons";
 import { TradeLoomSymbol } from "./TradeLoomLogo";
 
@@ -116,18 +117,31 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   const [isCompletedOpen, setIsCompletedOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
+  const { user, loading: authLoading } = useAuth();
 
-  // First-time visit detection
+  // The tour targets authenticated workspace UI (dashboard steps), so it must
+  // never surface before sign-in. "/" is the unauthenticated redirect stub.
+  const isPublicRoute =
+    pathname === "/" || pathname.startsWith("/login") || pathname.startsWith("/register");
+  const canShowTourUI = Boolean(user) && !isPublicRoute;
+  const canShowWelcome = canShowTourUI && !authLoading;
+
+  // First-time visit detection — only once authenticated, off public routes.
+  // After login, AuthProvider sets `user` and the login page navigates to
+  // /dashboard, so the welcome prompt appears there instead of on /login.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const completed = localStorage.getItem("tradeloom_tour_completed");
-    if (!completed) {
-      const timer = setTimeout(() => {
-        setIsWelcomeOpen(true);
-      }, 700);
-      return () => clearTimeout(timer);
+    if (!canShowWelcome) {
+      setIsWelcomeOpen(false);
+      return;
     }
-  }, []);
+    const completed = localStorage.getItem("tradeloom_tour_completed");
+    if (completed) return;
+    const timer = setTimeout(() => {
+      setIsWelcomeOpen(true);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [canShowWelcome]);
 
   const startTour = useCallback(() => {
     setIsWelcomeOpen(false);
@@ -218,7 +232,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       {/* Active Spotlight & Tooltip Card */}
-      {isActive && currentStep && (
+      {canShowTourUI && isActive && currentStep && (
         <TourSpotlight
           step={currentStep}
           stepIndex={currentStepIndex}
@@ -230,12 +244,12 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
       )}
 
       {/* First-time Welcome Prompt */}
-      {isWelcomeOpen && !isActive && (
+      {canShowWelcome && isWelcomeOpen && !isActive && (
         <TourWelcomeModal onStart={startTour} onSkip={dismissWelcome} />
       )}
 
       {/* Tour Completion Modal */}
-      {isCompletedOpen && !isActive && (
+      {canShowTourUI && isCompletedOpen && !isActive && (
         <TourCompletionModal
           onClose={closeCompleted}
           onCreateAudit={() => {
