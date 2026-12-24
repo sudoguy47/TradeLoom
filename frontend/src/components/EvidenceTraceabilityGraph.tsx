@@ -59,7 +59,7 @@ export function EvidenceTraceabilityGraph({
   const [offset, setOffset] = useState<number>(0);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
-  const loadGraph = useCallback(async () => {
+  const loadGraph = useCallback(async (isCancelled: () => boolean = () => false) => {
     setLoading(true);
     setError(null);
     try {
@@ -68,20 +68,26 @@ export function EvidenceTraceabilityGraph({
       qs.set("offset", String(offset));
       if (findingFilter) qs.set("finding_id", findingFilter);
       const data = await api.get<EvidenceTraceabilityGraphResponse>(`/api/v1/audits/${auditId}/evidence-graph?${qs.toString()}`);
+      if (isCancelled()) return;
       setGraph(data);
-      if (data.nodes.length > 0 && !data.nodes.some((n) => n.id === selectedNodeId)) {
+      // Functional update so selecting a node never refetches the graph:
+      // keep the current selection when it still exists in the new graph.
+      setSelectedNodeId((prev) => {
+        if (prev && data.nodes.some((n) => n.id === prev)) return prev;
         const firstFinding = data.nodes.find((n) => n.node_type === "Finding") ?? data.nodes[0];
-        setSelectedNodeId(firstFinding.id);
-      }
+        return firstFinding?.id ?? prev;
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load evidence traceability graph.");
+      if (!isCancelled()) setError(e instanceof Error ? e.message : "Failed to load evidence traceability graph.");
     } finally {
-      setLoading(false);
+      if (!isCancelled()) setLoading(false);
     }
-  }, [auditId, findingFilter, limit, offset, selectedNodeId]);
+  }, [auditId, findingFilter, limit, offset]);
 
   useEffect(() => {
-    loadGraph().catch(() => undefined);
+    let cancelled = false;
+    loadGraph(() => cancelled).catch(() => undefined);
+    return () => { cancelled = true; };
   }, [loadGraph]);
 
   async function handleRebuild() {

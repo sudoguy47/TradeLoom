@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 import httpx
 from cryptography.fernet import Fernet
+from starlette.concurrency import run_in_threadpool
 
 from ..config import get_settings
 from ..models import AiConfiguration, AiProviderConfig
@@ -209,8 +210,8 @@ def describe_ai_config(db, organization_id: str) -> dict:
     }
 
 
-async def test_connection(provider: str, api_key: str, model: str) -> dict:
-    """Make a real, minimal call to the provider. Never raises — returns a result dict."""
+def _test_connection_sync(provider: str, api_key: str, model: str) -> dict:
+    """Synchronous provider probe (blocking httpx). Run via threadpool — see test_connection."""
     import time
 
     started = time.perf_counter()
@@ -313,3 +314,13 @@ async def test_connection(provider: str, api_key: str, model: str) -> dict:
         return {"ok": False, "error": "Connection timed out (20s). Check network access to the provider from this machine."}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"Connection failed: {e}"}
+
+
+async def test_connection(provider: str, api_key: str, model: str) -> dict:
+    """Make a real, minimal call to the provider. Never raises — returns a result dict.
+
+    The probe uses blocking httpx with a 20s timeout; running it inline in an
+    async handler would freeze the event loop (and every other request) for
+    the duration, so it executes in a threadpool instead.
+    """
+    return await run_in_threadpool(_test_connection_sync, provider, api_key, model)

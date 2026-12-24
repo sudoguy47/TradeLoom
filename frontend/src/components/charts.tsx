@@ -66,10 +66,3 @@ export const SEVERITY_COLORS: Record<string, string> = {
   low: "#70a5eb",
   informational: "#9297a1",
 };
-export const RESULT_COLORS: Record<string, string> = {
-  pass: "#4cb782",
-  potential_discrepancy: "#eb5757",
-  review_required: "#d7a642",
-  insufficient_evidence: "#70a5eb",
-  not_applicable: "#5b5e66",
-};

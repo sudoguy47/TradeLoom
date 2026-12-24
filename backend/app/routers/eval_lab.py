@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -112,10 +113,15 @@ def list_datasets(
 ):
     m = _org_member(user, db, x_organization_id, min_rank=1)
     rows = db.query(EvalDataset).filter(EvalDataset.organization_id == m.organization_id).order_by(EvalDataset.created_at.desc()).all()
-    items = []
-    for ds in rows:
-        cnt = db.query(EvalCase).filter(EvalCase.dataset_id == ds.id).count()
-        items.append(_serialize_dataset(ds, cnt))
+    # One GROUP BY for all case counts instead of a COUNT query per dataset (N+1).
+    counts = {
+        dataset_id: cnt
+        for dataset_id, cnt in db.query(EvalCase.dataset_id, func.count(EvalCase.id))
+        .filter(EvalCase.dataset_id.in_([ds.id for ds in rows]))
+        .group_by(EvalCase.dataset_id)
+        .all()
+    } if rows else {}
+    items = [_serialize_dataset(ds, counts.get(ds.id, 0)) for ds in rows]
     return {"items": items}
 
 

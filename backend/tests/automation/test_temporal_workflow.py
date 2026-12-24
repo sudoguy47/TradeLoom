@@ -48,6 +48,7 @@ from app.services.temporal.client import (
     start_temporal_document_workflow,
 )
 from app.services.temporal.workflows import DocumentProcessingWorkflow
+from app.services.temporal.worker import ALL_TEMPORAL_ACTIVITIES
 
 
 @pytest.fixture(autouse=True)
@@ -166,15 +167,10 @@ async def test_temporal_workflow_e2e_with_test_environment(populated_audit):
                 env.client,
                 task_queue=task_queue,
                 workflows=[DocumentProcessingWorkflow],
-                activities=[
-                    validate_documents_activity,
-                    process_pdf_and_ocr_activity,
-                    classify_and_extract_activity,
-                    normalize_and_upsert_lc_activity,
-                    verify_ucp_rules_activity,
-                    generate_report_activity,
-                    finalize_and_notify_activity,
-                ],
+                # Register the full production activity set: the workflow's
+                # failure handler calls mark_workflow_failed_activity, which a
+                # partial list omitted (masking the real outcome with NotFound).
+                activities=ALL_TEMPORAL_ACTIVITIES,
                 activity_executor=executor,
             ):
                 handle = await env.client.start_workflow(

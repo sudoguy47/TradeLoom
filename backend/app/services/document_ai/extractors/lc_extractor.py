@@ -3,7 +3,7 @@ import re
 from decimal import Decimal
 from typing import List, Optional
 
-from ..evidence import ExtractedFieldResult, locate_evidence
+from ..evidence import ExtractedFieldResult
 from ..pdf_reader import PageData
 from .common import (
     DATE_VALUE_PATTERN,
@@ -14,16 +14,6 @@ from .common import (
     parse_currency_and_amount,
     parse_date_value,
 )
-
-
-def _find_bbox_for_text(
-    pages: List[PageData],
-    needle: str,
-    anchor_text: Optional[str] = None,
-) -> tuple[Optional[int], Optional[list[float]], str]:
-    """Find source page, bounding box and verbatim snippet for a matched text string."""
-    return locate_evidence(pages, needle, anchor_text=anchor_text)
-
 
 _LC_SECTION_STOPS = [
     "Documents Required",
@@ -194,7 +184,7 @@ class LCExtractor:
             ))
         if amt_dec is not None:
             results.append(build_field(
-                pages, "amount", str(amt_dec), anchor_text=amt_anchor, normalized_value=float(amt_dec),
+                pages, "amount", str(amt_dec), anchor_text=amt_anchor, normalized_value=str(amt_dec),
                 confidence=0.98 if is_swift else 0.94, extraction_method=method,
             ))
 

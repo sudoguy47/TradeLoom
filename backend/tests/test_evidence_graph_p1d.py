@@ -175,7 +175,8 @@ def test_evidence_graph_connects_all_12_node_types_and_persists_edges(client, db
     org_id = test_setup["org_alpha"].id
     audit_id = test_setup["audit_alpha"].id
 
-    resp = client.get(f"/api/v1/audits/{audit_id}/evidence-graph", headers=_headers(tok, org_id))
+    # GET is read-only by default; this test explicitly exercises persistence.
+    resp = client.get(f"/api/v1/audits/{audit_id}/evidence-graph?persist=true", headers=_headers(tok, org_id))
     assert resp.status_code == 200, resp.text
     data = resp.json()
 

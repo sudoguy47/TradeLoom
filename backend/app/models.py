@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -25,17 +26,6 @@ def uuid_str() -> str:
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-# Audit lifecycle statuses (PRD §5.2)
-AUDIT_STATUSES = [
-    "draft", "uploading", "processing", "extraction_review", "ready_for_audit",
-    "auditing", "review_required", "completed", "failed",
-]
-
-SEVERITIES = ["critical", "high", "medium", "low", "informational"]
-FINDING_STATUSES = ["open", "under_review", "confirmed", "false_positive", "resolved", "waived", "closed"]
-ROLES = ["owner", "admin", "commercial_manager", "auditor", "viewer"]
 
 
 class Organization(Base):
@@ -174,7 +164,11 @@ class Audit(Base):
     completed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
-    __table_args__ = (UniqueConstraint("organization_id", "reference", name="uq_org_ref"),)
+    __table_args__ = (
+        UniqueConstraint("organization_id", "reference", name="uq_org_ref"),
+        # List endpoints filter by org+status and sort by created_at (audits router).
+        Index("ix_audits_org_status_created", "organization_id", "status", "created_at"),
+    )
 
 
 class LetterOfCredit(Base):
@@ -313,6 +307,11 @@ class Finding(Base):
     reviewer_notes = Column(Text, default="")
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    __table_args__ = (
+        # Findings list filters by audit + category/severity, newest first.
+        Index("ix_findings_audit_category_created", "audit_id", "category", "created_at"),
+        Index("ix_findings_audit_severity_created", "audit_id", "severity", "created_at"),
+    )
 
 
 class FindingComment(Base):

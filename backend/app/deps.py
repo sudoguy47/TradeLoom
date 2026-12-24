@@ -71,36 +71,6 @@ def get_user_org_membership(
     return membership
 
 
-def get_membership(
-    user: User = Depends(get_current_user),
-    org_id: Optional[str] = None,
-    x_organization_id: Optional[str] = Header(default=None, alias="X-Organization-Id"),
-    db: Session = Depends(get_db),
-) -> OrganizationMember:
-    """Resolve the user's membership for a target org (explicit or header), or their primary org."""
-    target_org = org_id or x_organization_id
-    return get_user_org_membership(user, db, target_org)
-
-
-def require_roles(*roles: str, org_id: Optional[str] = None):
-    allowed = {r: ROLE_RANK[r] for r in roles}
-    min_rank = min(allowed.values()) if allowed else 5
-
-    def _dep(
-        user: User = Depends(get_current_user),
-        x_organization_id: Optional[str] = Header(default=None, alias="X-Organization-Id"),
-        db: Session = Depends(get_db),
-    ) -> OrganizationMember:
-        target_org = org_id or x_organization_id
-        membership = get_user_org_membership(user, db, target_org)
-        if ROLE_RANK.get(membership.role, 0) < min_rank:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                f"Insufficient permissions in organization. Required: {', '.join(roles)}",
-            )
-        return membership
-
-    return _dep
 
 
 # ============================================================================

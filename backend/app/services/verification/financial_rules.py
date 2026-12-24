@@ -1,6 +1,6 @@
 """Canonical deterministic financial rules: currency, amount, tolerance, quantity, and weight arithmetic."""
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from ..normalization import normalize_currency
 from .context import (
@@ -20,12 +20,19 @@ DISCRETE_UNITS = {
 
 
 def parse_lc_tolerance_ratio(ctx: ComparisonContext) -> Decimal:
-    """Parse LC percentage tolerance (e.g. '5/5', '+/- 5%', '2.5%') as a Decimal ratio."""
+    """Parse LC percentage tolerance (e.g. '5/5', '+/- 5%', '2.5%') as a Decimal ratio.
+
+    Only a SWIFT-style ``plus/minus`` pair (first number wins) or a number
+    explicitly followed by ``%`` counts as tolerance — a bare preceding
+    number (year, amount, days) must never be mistaken for the tolerance.
+    """
     f = ctx.get("lc", "tolerance")
     if not f:
         return Decimal("0")
     raw = f.normalized or f.raw or ""
-    m = re.search(r"(\d+(?:\.\d+)?)", raw)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*/\s*\d+(?:\.\d+)?", raw)
+    if not m:
+        m = re.search(r"(\d+(?:\.\d+)?)\s*%", raw)
     if not m:
         return Decimal("0")
     return Decimal(m.group(1)) / Decimal("100")
@@ -67,10 +74,43 @@ def check_invoice_amount_vs_lc(ctx: ComparisonContext) -> CheckOutcome:
     lc_amt = ctx.num("lc", "amount")
     if inv_amt is None or lc_amt is None:
         return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Locate and verify total amounts on both LC and Commercial Invoice.")
+    if lc_amt == 0:
+        # Division by the LC amount below would raise DivisionByZero; a zero
+        # LC amount is an extraction problem, not a pass.
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="LC amount extracted as zero — verify the credit amount manually.")
+    if inv_amt < 0:
+        return CheckOutcome(
+            RESULT_REVIEW,
+            expected=f">= 0",
+            actual=f"{inv_amt:,.2f}",
+            difference="Invoice total is negative — verify sign/extraction before comparing to the LC amount.",
+            suggested_action="Confirm the invoice total on the source document; a presentation invoice total should not be negative.",
+            severity="medium",
+            evidence=ctx.ev("commercial_invoice", "total_amount") + ctx.ev("lc", "amount"),
+        )
 
     tol = parse_lc_tolerance_ratio(ctx)
     limit = lc_amt * (Decimal("1") + tol)
     ev = ctx.ev("commercial_invoice", "total_amount") + ctx.ev("lc", "amount")
+
+    # Never compare bare numbers across currencies (no implicit conversion):
+    # when both currencies are known and differ, the numeric comparison is
+    # meaningless — CUR-001 already reports the currency discrepancy.
+    lc_c = ctx.get("lc", "currency")
+    inv_c = ctx.get("commercial_invoice", "currency")
+    if lc_c and inv_c:
+        lc_norm = normalize_currency(lc_c.normalized or lc_c.raw)
+        inv_norm = normalize_currency(inv_c.normalized or inv_c.raw)
+        if lc_norm and inv_norm and lc_norm != inv_norm:
+            return CheckOutcome(
+                RESULT_REVIEW,
+                expected=f"{lc_amt:,.2f} {lc_norm}",
+                actual=f"{inv_amt:,.2f} {inv_norm}",
+                difference=f"Currencies differ (invoice {inv_norm} vs LC {lc_norm}); amount comparison requires matching currencies.",
+                suggested_action="Align the invoice currency with the LC currency (see CUR-001) before comparing amounts.",
+                severity="medium",
+                evidence=ev,
+            )
     expected = f"<= {limit:,.2f} (LC {lc_amt:,.2f} +{tol * 100:.1f}% tol)"
     if inv_amt > limit:
         diff = inv_amt - limit
@@ -118,6 +158,17 @@ def check_quantity_invoice_vs_lc(ctx: ComparisonContext) -> CheckOutcome:
             evidence=ev,
         )
 
+    if lc_q == 0 and inv_q != 0:
+        # Zero LC quantity with a non-zero invoice quantity is not an "exact
+        # match" — the LC quantity extraction itself is suspect.
+        return CheckOutcome(
+            RESULT_INSUFFICIENT,
+            expected=f"{lc_q} {lc_u}",
+            actual=f"{inv_q} {inv_u}",
+            difference="LC quantity extracted as zero while the invoice quantity is non-zero.",
+            suggested_action="Verify the LC quantity on the source document.",
+            evidence=ev,
+        )
     delta = abs(inv_q - lc_q) / lc_q if lc_q else Decimal("0")
     if delta <= tol:
         tol_desc = (
@@ -202,7 +253,7 @@ def check_invoice_arithmetic(ctx: ComparisonContext) -> CheckOutcome:
     total = ctx.num("commercial_invoice", "total_amount")
     if qty is None or unit is None or total is None:
         return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify unit price x quantity = total manually.")
-    expected = (qty * unit).quantize(Decimal("0.01"))
+    expected = (qty * unit).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if expected == 0:
         return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Invoice quantity x unit price resolved to zero.")
     ev = (
@@ -210,7 +261,9 @@ def check_invoice_arithmetic(ctx: ComparisonContext) -> CheckOutcome:
         + ctx.ev("commercial_invoice", "unit_price")
         + ctx.ev("commercial_invoice", "total_amount")
     )
-    delta = abs(total - expected) / expected
+    # abs(expected): with a negative expected (credit-note lines) the raw
+    # ratio is negative and would pass any mismatch as "consistent".
+    delta = abs(total - expected) / abs(expected)
     if delta <= Decimal("0.005"):
         return CheckOutcome(
             RESULT_PASS,

@@ -21,8 +21,9 @@ def _org(db: Session, user: User, org_id: Optional[str] = None) -> OrganizationM
     return get_user_org_membership(user, db, org_id)
 
 
-def _serialize_member(db, m: OrganizationMember) -> dict:
-    user = db.get(User, m.user_id)
+def _serialize_member(db, m: OrganizationMember, user: Optional[User] = None) -> dict:
+    if user is None:
+        user = db.get(User, m.user_id)
     return {
         "id": m.id, "user_id": m.user_id, "role": m.role,
         "email": user.email if user else "", "full_name": user.full_name if user else "",
@@ -69,7 +70,12 @@ def list_team(
 ):
     m = _org(db, user, x_organization_id)
     members = db.query(OrganizationMember).filter(OrganizationMember.organization_id == m.organization_id).order_by(OrganizationMember.created_at).all()
-    return {"items": [_serialize_member(db, x) for x in members]}
+    # Prefetch users in one query instead of db.get() per member (N+1).
+    users = {
+        u.id: u
+        for u in db.query(User).filter(User.id.in_([x.user_id for x in members])).all()
+    } if members else {}
+    return {"items": [_serialize_member(db, x, users.get(x.user_id)) for x in members]}
 
 
 class InviteRequest(BaseModel):

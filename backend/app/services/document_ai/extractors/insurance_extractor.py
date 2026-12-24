@@ -1,5 +1,6 @@
 """Dedicated Marine / Cargo Insurance Certificate & Policy Extractor."""
 import re
+from decimal import Decimal
 from typing import List
 
 from ..evidence import ExtractedFieldResult
@@ -133,7 +134,7 @@ class InsuranceExtractor:
                 results.append(build_field(
                     pages, "insured_amount", str(amt_dec),
                     anchor_text=anchor,
-                    normalized_value=float(amt_dec),
+                    normalized_value=str(amt_dec),
                     confidence=0.95,
                 ))
 
@@ -148,7 +149,7 @@ class InsuranceExtractor:
             results.append(build_field(
                 pages, "coverage_percentage", f"{pct_str}%",
                 anchor_text=m_pct.group(0).strip(),
-                normalized_value=float(pct_str),
+                normalized_value=str(Decimal(pct_str)),
                 confidence=0.90,
             ))
 

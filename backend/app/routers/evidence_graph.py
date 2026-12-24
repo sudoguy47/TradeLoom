@@ -19,7 +19,9 @@ def get_audit_evidence_graph(
     node_types: Optional[str] = Query(default=None, description="Comma-separated GraphNodeType filter"),
     limit: int = Query(default=25, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    persist: bool = Query(default=True),
+    # Read-only by default: a plain GET must not DELETE + reinsert every edge
+    # row (write amplification on each graph view). Use POST .../rebuild to persist.
+    persist: bool = Query(default=False),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

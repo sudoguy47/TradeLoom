@@ -1,5 +1,6 @@
 """Dedicated Packing List Extractor."""
 import re
+from decimal import Decimal
 from typing import List, Optional
 
 from ..evidence import ExtractedFieldResult
@@ -186,8 +187,8 @@ class PackingListExtractor:
             ))
 
         # 9. Weights (canonical: gross_weight, net_weight) + weight consistency check
-        gross_num: Optional[float] = None
-        net_num: Optional[float] = None
+        gross_num: Optional[Decimal] = None
+        net_num: Optional[Decimal] = None
 
         matched_gw = extract_labeled_line(
             full_text,
@@ -198,7 +199,7 @@ class PackingListExtractor:
             gw_raw, anchor = matched_gw
             _, gw_dec = parse_currency_and_amount(gw_raw)
             if gw_dec is not None:
-                gross_num = float(gw_dec)
+                gross_num = gw_dec
             results.append(build_field(
                 pages, "gross_weight", gw_raw,
                 anchor_text=anchor,
@@ -215,7 +216,7 @@ class PackingListExtractor:
             nw_raw, anchor = matched_nw
             _, nw_dec = parse_currency_and_amount(nw_raw)
             if nw_dec is not None:
-                net_num = float(nw_dec)
+                net_num = nw_dec
             results.append(build_field(
                 pages, "net_weight", nw_raw,
                 anchor_text=anchor,

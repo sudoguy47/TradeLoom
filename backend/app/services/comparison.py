@@ -50,7 +50,6 @@ from .verification.financial_rules import (
     check_invoice_currency_vs_lc,
     check_quantity_invoice_vs_lc,
     check_quantity_invoice_vs_packing_list,
-    parse_lc_tolerance_ratio,
 )
 from .verification.insurance_rules import (
     check_insurance_amount_vs_invoice,
@@ -61,10 +60,6 @@ from .verification.shipment_rules import (
     check_bl_shipped_on_board_vs_lc_latest_shipment,
     check_ports_consistency,
 )
-
-
-def _lc_tolerance(ctx: ComparisonContext):
-    return parse_lc_tolerance_ratio(ctx)
 
 
 def check_goods_desc_invoice_vs_lc(ctx: ComparisonContext) -> CheckOutcome:

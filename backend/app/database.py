@@ -100,11 +100,6 @@ def _ensure_legacy_columns():
             conn.execute(text(stmt))
 
 
-def _ensure_extracted_field_columns():
-    """Backward-compatible alias."""
-    _ensure_legacy_columns()
-
-
 def init_db():
     from . import models  # noqa: F401  (register models)
     Base.metadata.create_all(bind=engine)

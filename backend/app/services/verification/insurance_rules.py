@@ -1,6 +1,6 @@
 """Insurance verification rules: UCP 600 Article 28 compliance."""
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from ..normalization import normalize_currency, normalize_date, parse_amount
 from .context import (
@@ -8,6 +8,7 @@ from .context import (
     RESULT_INSUFFICIENT,
     RESULT_NA,
     RESULT_PASS,
+    RESULT_REVIEW,
     CheckOutcome,
     ComparisonContext,
 )
@@ -34,6 +35,8 @@ def check_insurance_amount_vs_invoice(ctx: ComparisonContext) -> CheckOutcome:
     base_val = parse_amount(inv_amt.raw) or parse_amount(inv_amt.normalized)
     if i_val is None or base_val is None:
         return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Verify insured and invoice amounts manually.")
+    if base_val == 0:
+        return CheckOutcome(RESULT_INSUFFICIENT, suggested_action="Base value (invoice/LC amount) extracted as zero — verify it manually before assessing coverage.")
 
     ev = ctx.ev("insurance_certificate", "insured_amount") + (
         ctx.ev("commercial_invoice", "total_amount") if ctx.get("commercial_invoice", "total_amount") else ctx.ev("lc", "amount")
@@ -53,18 +56,36 @@ def check_insurance_amount_vs_invoice(ctx: ComparisonContext) -> CheckOutcome:
                 evidence=ev,
             )
 
+    # Same no-mixing rule as AMT-001: insured amount vs invoice/LC base must
+    # share a currency, otherwise the coverage comparison is meaningless.
+    base_is_invoice = ctx.get("commercial_invoice", "total_amount") is not None
+    base_curr = ctx.get("commercial_invoice", "currency") if base_is_invoice else lc_curr
+    if ins_curr and base_curr:
+        i_c2 = normalize_currency(ins_curr.normalized or ins_curr.raw)
+        b_c = normalize_currency(base_curr.normalized or base_curr.raw)
+        if i_c2 and b_c and i_c2 != b_c:
+            return CheckOutcome(
+                RESULT_REVIEW,
+                expected=f"{base_val} {b_c} (base value currency)",
+                actual=f"{i_val} {i_c2}",
+                difference=f"Insurance currency ({i_c2}) differs from the base value currency ({b_c}); coverage comparison requires matching currencies.",
+                suggested_action="Align the insurance certificate currency with the invoice/credit currency before comparing coverage.",
+                severity="medium",
+                evidence=ev,
+            )
+
     req_pct = Decimal("1.10")
     pct_label = "110% default"
     lc_cond = ctx.get("lc", "insurance_conditions") or ctx.get("lc", "required_documents")
     if lc_cond and lc_cond.raw:
-        m_pct = re.search(r"(\d{2,3})\s*%", lc_cond.raw)
+        m_pct = re.search(r"(\d{2,3}(?:\.\d+)?)\s*%", lc_cond.raw)
         if m_pct:
             pct_val = Decimal(m_pct.group(1))
             if Decimal("50") <= pct_val <= Decimal("200"):
                 req_pct = pct_val / Decimal("100")
                 pct_label = f"{pct_val}% per LC"
 
-    min_required = (base_val * req_pct).quantize(Decimal("0.01"))
+    min_required = (base_val * req_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if i_val >= min_required:
         return CheckOutcome(RESULT_PASS, expected=f">= {min_required} ({pct_label})", actual=str(i_val), evidence=ev)
 

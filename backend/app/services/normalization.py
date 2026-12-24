@@ -51,17 +51,73 @@ def normalize_currency(text: str) -> str:
     return m.group(1).upper() if m else t.upper()
 
 
-_AMOUNT_RE = re.compile(r"-?\d[\d,\.\s]*")
+# Numeric token allowing common OCR confusables (O/o for 0, l/I/| for 1) so a
+# scanned "150,O00.00" parses as one candidate instead of a digit fragment.
+_AMOUNT_TOKEN_RE = re.compile(r"-?[0-9OolI|]+(?:[,\.\s]+[0-9OolI|]+)*")
+_OCR_DIGIT_MAP = str.maketrans({"O": "0", "o": "0", "l": "1", "I": "1", "|": "1"})
+# Letters whose digit look-alikes (S~5, B~8) are too ambiguous to auto-correct,
+# and scale suffixes (k/M) that would silently rescale a value by 1000x.
+_UNCERTAIN_ADJACENT = set("SsBbkKmM")
 
 
 def parse_amount(text: str) -> Optional[Decimal]:
+    """Parse a monetary amount to Decimal, or None when no reliable amount exists.
+
+    Handles: thousands/decimal separators in US and European formats, space
+    thousands separators, leading/trailing minus and accounting parentheses
+    for negatives, and unambiguous OCR confusables (O->0, l/I/|->1) inside a
+    numeric token. Tokens touching ambiguous look-alikes (S/B) or scale
+    suffixes (k/M) are rejected as uncertain rather than silently producing
+    a wrong fragment value — callers surface them as insufficient evidence.
+    """
     if not text:
         return None
-    cleaned = text.replace("৳", "").replace("$", "").replace("€", "").replace("£", "").strip()
-    matches = _AMOUNT_RE.findall(cleaned)
-    if not matches:
+    cleaned = (
+        text.replace("−", "-")
+        .replace("৳", "")
+        .replace("$", "")
+        .replace("€", "")
+        .replace("£", "")
+        .strip()
+    )
+    sign = 1
+    paren = re.search(r"\(\s*([^)]*\d[^)]*)\)", cleaned)
+    if paren:
+        sign = -1
+        search_in = paren.group(1)
+    else:
+        search_in = cleaned
+        if search_in.rstrip().endswith("-"):
+            sign = -1
+            search_in = search_in.rstrip()[:-1]
+    candidates: list[str] = []
+    # Leading-dot amounts ("0.50" mangled by OCR to ".50") must not degrade
+    # to the bare integer fragment (50) — a silent 100x error.
+    for m in re.finditer(r"-?\.\d+", search_in):
+        start, end = m.span()
+        if start > 0 and (search_in[start - 1].isdigit() or search_in[start - 1] in ",."):
+            continue
+        before = search_in[start - 1] if start > 0 else ""
+        after = search_in[end] if end < len(search_in) else ""
+        if before in _UNCERTAIN_ADJACENT or after in _UNCERTAIN_ADJACENT:
+            continue
+        tok = m.group(0)
+        candidates.append(("-0" + tok[1:]) if tok.startswith("-") else ("0" + tok))
+    for m in _AMOUNT_TOKEN_RE.finditer(search_in):
+        start, end = m.span()
+        before = search_in[start - 1] if start > 0 else ""
+        after = search_in[end] if end < len(search_in) else ""
+        if before in _UNCERTAIN_ADJACENT or after in _UNCERTAIN_ADJACENT:
+            continue
+        token = m.group(0)
+        if not any(ch.isdigit() for ch in token):
+            continue
+        candidates.append(token.translate(_OCR_DIGIT_MAP).replace(" ", ""))
+    if not candidates:
         return None
-    candidate = max(matches, key=len).strip().replace(" ", "")
+    candidate = max(candidates, key=len)
+    negative = candidate.startswith("-")
+    candidate = candidate.lstrip("-")
     if "," in candidate and "." in candidate:
         if candidate.rfind(",") > candidate.rfind("."):
             candidate = candidate.replace(".", "").replace(",", ".")
@@ -77,10 +133,18 @@ def parse_amount(text: str) -> Optional[Decimal]:
                 candidate = candidate.replace(",", "")
             else:
                 candidate = candidate.replace(",", ".")
+    elif candidate.count(".") > 1:
+        # Dot-only thousands groups, e.g. 1.234.567 or 1.234.56 (European).
+        parts = candidate.split(".")
+        if all(len(p) == 3 for p in parts[1:-1]) and 1 <= len(parts[0]) <= 3:
+            candidate = "".join(parts[:-1]) + "." + parts[-1] if len(parts[-1]) != 3 else "".join(parts)
+        else:
+            return None
     try:
-        return Decimal(candidate)
+        value = Decimal(candidate)
     except InvalidOperation:
         return None
+    return -abs(value) if (negative or sign < 0) else value
 
 
 _QTY_RE = re.compile(r"(\d[\d,\.\s]*)\s*([A-Za-z/\.]{0,20})", re.IGNORECASE)
@@ -90,10 +154,20 @@ def parse_quantity(text: str) -> Tuple[Optional[Decimal], str]:
     """Return (quantity, normalized_unit). Unit may be '' if unknown."""
     if not text:
         return None, ""
-    m = _QTY_RE.search(text.strip())
+    t = text.strip()
+    negative = False
+    if t.startswith("(") and ")" in t:
+        # Accounting-style negative quantity, e.g. "(500) PCS".
+        negative = True
+        t = t[1:].replace(")", " ", 1).strip()
+    elif t.startswith("-"):
+        negative = True
+    m = _QTY_RE.search(t)
     if not m:
         return None, ""
     qty = parse_amount(m.group(1))
+    if qty is not None and negative:
+        qty = -abs(qty)
     unit_raw = (m.group(2) or "").strip().lower().rstrip(".")
     unit = UNIT_ALIASES.get(unit_raw, unit_raw)
     return qty, unit

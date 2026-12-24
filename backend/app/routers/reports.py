@@ -88,13 +88,15 @@ def list_all_reports(
 ):
     membership = get_user_org_membership(user, db, org_id=x_organization_id)
     org_id = membership.organization_id
-    audit_ids = [a.id for a in db.query(Audit).filter(Audit.organization_id == org_id).all()]
-    if not audit_ids:
+    # Single id+reference scan reused for both the IN filter and the lookup map.
+    audit_rows = db.query(Audit.id, Audit.reference).filter(Audit.organization_id == org_id).all()
+    if not audit_rows:
         return {"items": [], "total": 0, "page": page, "page_size": page_size}
+    audit_ids = [r.id for r in audit_rows]
     q = db.query(GeneratedReport).filter(GeneratedReport.audit_id.in_(audit_ids))
     total = q.count()
     reports = q.order_by(GeneratedReport.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
-    audit_map = {a.id: a.reference for a in db.query(Audit).filter(Audit.id.in_(audit_ids)).all()}
+    audit_map = {r.id: r.reference for r in audit_rows}
     items = []
     for r in reports:
         items.append({**_serialize(r), "audit_reference": audit_map.get(r.audit_id, "")})

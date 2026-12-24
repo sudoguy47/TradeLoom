@@ -62,10 +62,3 @@ def resolve_owned_path(path: str) -> Path:
     return p
 
 
-def verify_file_integrity(file_path: str, expected_sha256: str) -> bool:
-    """Verify SHA-256 checksum of stored file on disk matches expected digest."""
-    p = resolve_owned_path(file_path)
-    if not p.exists():
-        return False
-    digest = hashlib.sha256(p.read_bytes()).hexdigest()
-    return digest.lower() == expected_sha256.lower()

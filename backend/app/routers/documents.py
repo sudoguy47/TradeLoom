@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Uplo
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ..config import get_settings
 from ..database import get_db
@@ -130,7 +131,8 @@ async def upload_documents(
 
         from ..services.extraction import inspect_pdf
         try:
-            meta = inspect_pdf(doc.stored_path) if mime == "application/pdf" else {"page_count": 1, "text_chars": 0, "is_scanned": True}
+            # PDF inspection/rendering is CPU+IO heavy: keep it off the event loop.
+            meta = await run_in_threadpool(inspect_pdf, doc.stored_path) if mime == "application/pdf" else {"page_count": 1, "text_chars": 0, "is_scanned": True}
             doc.page_count = meta["page_count"]
         except ValueError as e:
             from pathlib import Path
@@ -141,7 +143,7 @@ async def upload_documents(
             results.append({"filename": original_name, "ok": False, "error": str(e)})
             continue
 
-        pages = extract_pages(doc.stored_path) if (mime == "application/pdf" or mime.startswith("image/")) else []
+        pages = await run_in_threadpool(extract_pages, doc.stored_path) if (mime == "application/pdf" or mime.startswith("image/")) else []
         text = "\n".join(p.text for p in pages)
         dtype, conf = classify_document(text, original_name) if text.strip() else ("other", 0.3)
         doc.document_type = dtype
@@ -233,7 +235,7 @@ async def upload_document_version(
     from ..services.extraction import inspect_pdf
 
     try:
-        meta = inspect_pdf(new_doc.stored_path) if mime == "application/pdf" else {"page_count": 1}
+        meta = await run_in_threadpool(inspect_pdf, new_doc.stored_path) if mime == "application/pdf" else {"page_count": 1}
         new_doc.page_count = meta["page_count"]
     except ValueError as e:
         from pathlib import Path
@@ -244,7 +246,7 @@ async def upload_document_version(
     db.add(new_doc)
     db.flush()
 
-    pages = extract_pages(new_doc.stored_path) if (mime == "application/pdf" or mime.startswith("image/")) else []
+    pages = await run_in_threadpool(extract_pages, new_doc.stored_path) if (mime == "application/pdf" or mime.startswith("image/")) else []
     if pages:
         ai_config = resolve_ai_config(db, org_id)
         extract_document(db, new_doc, None, pages, ai_config)
@@ -443,7 +445,7 @@ def list_all_documents(
     membership = get_user_org_membership(user, db, org_id=x_organization_id)
     org_id = membership.organization_id
     from ..models import Audit as _Audit
-    audit_ids = [a.id for a in db.query(_Audit).filter(_Audit.organization_id == org_id).all()]
+    audit_ids = db.query(_Audit.id).filter(_Audit.organization_id == org_id).scalars().all()
     if not audit_ids:
         return {"items": [], "total": 0, "page": page, "page_size": page_size}
     q = db.query(Document).filter(Document.audit_id.in_(audit_ids))

@@ -1,8 +1,9 @@
 """Dedicated Commercial Invoice Extractor with line-item table parsing and arithmetic validation."""
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import List, Optional
 
+from ...normalization import parse_amount
 from ..evidence import ExtractedFieldResult
 from ..pdf_reader import PageData
 from .common import (
@@ -158,7 +159,7 @@ class InvoiceExtractor:
                 results.append(build_field(
                     pages, "total_amount", str(amt_dec),
                     anchor_text=tot_anchor,
-                    normalized_value=float(amt_dec),
+                    normalized_value=str(amt_dec),
                     confidence=0.96,
                 ))
 
@@ -179,7 +180,7 @@ class InvoiceExtractor:
                 results.append(build_field(
                     pages, "unit_price", str(up_dec),
                     anchor_text=up_anchor,
-                    normalized_value=float(up_dec),
+                    normalized_value=str(up_dec),
                     confidence=0.93,
                 ))
 
@@ -210,7 +211,7 @@ class InvoiceExtractor:
             results.append(build_field(
                 pages, "quantity", qty_raw,
                 anchor_text=anchor,
-                normalized_value=float(qty_dec) if qty_dec is not None else qty_raw.upper(),
+                normalized_value=str(qty_dec) if qty_dec is not None else qty_raw.upper(),
                 confidence=0.92,
             ))
 
@@ -302,7 +303,7 @@ class InvoiceExtractor:
                                 results.append(ExtractedFieldResult(
                                     field="unit_price",
                                     raw_value=str(p_dec),
-                                    normalized_value=float(p_dec),
+                                    normalized_value=str(p_dec),
                                     confidence=0.86,
                                     page=t.page_number,
                                     bbox=t.bbox,
@@ -326,24 +327,25 @@ class InvoiceExtractor:
                     if qty_col is not None and price_col is not None and total_col is not None:
                         for row in t.rows[1:]:
                             if len(row) > max(qty_col, price_col, total_col):
-                                try:
-                                    q_val = Decimal(str(row[qty_col]).replace(",", "").strip())
-                                    p_val = Decimal(str(row[price_col]).replace(",", "").strip())
-                                    tot_val = Decimal(str(row[total_col]).replace(",", "").strip())
-                                    expected = (q_val * p_val).quantize(Decimal("0.01"))
-                                    if abs(expected - tot_val) > Decimal("0.05"):
-                                        results.append(ExtractedFieldResult(
-                                            field="line_item_arithmetic_discrepancy",
-                                            raw_value=f"Qty {q_val} * Price {p_val} = {expected} != Row Total {tot_val}",
-                                            normalized_value=float(expected - tot_val),
-                                            confidence=0.99,
-                                            page=t.page_number,
-                                            bbox=t.bbox,
-                                            evidence_text=f"Table row arithmetic discrepancy: {row}",
-                                            extraction_method="table_parser",
-                                            is_valid=False,
-                                        ))
-                                except Exception:
-                                    pass
+                                # Canonical parser: handles European formats and
+                                # symbols that a bare Decimal(replace) rejected.
+                                q_val = parse_amount(str(row[qty_col]))
+                                p_val = parse_amount(str(row[price_col]))
+                                tot_val = parse_amount(str(row[total_col]))
+                                if q_val is None or p_val is None or tot_val is None:
+                                    continue
+                                expected = (q_val * p_val).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                if abs(expected - tot_val) > Decimal("0.05"):
+                                    results.append(ExtractedFieldResult(
+                                        field="line_item_arithmetic_discrepancy",
+                                        raw_value=f"Qty {q_val} * Price {p_val} = {expected} != Row Total {tot_val}",
+                                        normalized_value=str(expected - tot_val),
+                                        confidence=0.99,
+                                        page=t.page_number,
+                                        bbox=t.bbox,
+                                        evidence_text=f"Table row arithmetic discrepancy: {row}",
+                                        extraction_method="table_parser",
+                                        is_valid=False,
+                                    ))
 
         return results

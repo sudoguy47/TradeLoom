@@ -98,10 +98,15 @@ export default function TeamPage() {
 
   async function changeRole(member: Member, newRole: string) {
     setError(null);
+    // Optimistic: reflect the new role immediately, roll back on failure,
+    // and only then reconcile with the server list.
+    const previous = members;
+    setMembers(members.map((m) => (m.id === member.id ? { ...m, role: newRole } : m)));
     try {
       await api.patch(`/api/v1/team/${member.id}`, { role: newRole });
       await load();
     } catch (err) {
+      setMembers(previous);
       setError(err instanceof Error ? err.message : "Role change failed.");
     }
   }

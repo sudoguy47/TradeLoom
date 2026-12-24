@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import { AuditStatusBadge } from "@/components/Badges";
@@ -39,34 +39,35 @@ function AuditsView() {
   const pageSize = 12;
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(search.trim()), 300);
+    // Reset to page 1 in the same batch as the debounced term so the fetch
+    // below runs once with consistent params (no stale-page double fetch).
+    const t = setTimeout(() => { setDebounced(search.trim()); setPage(1); }, 300);
     return () => clearTimeout(t);
   }, [search]);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    // Cancelled flag: rapid filter/page changes must not let a slower stale
+    // response overwrite the newest selection.
+    let cancelled = false;
     setLoading(true);
     setError(null);
-    try {
-      const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
-      if (debounced) params.set("search", debounced);
-      if (status) params.set("status", status);
-      const res = await api.get<ListResponse<AuditSummary>>(`/api/v1/audits?${params.toString()}`);
-      setItems(res.items);
-      setTotal(res.total);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load audits.");
-    } finally {
-      setLoading(false);
-    }
+    const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    if (debounced) params.set("search", debounced);
+    if (status) params.set("status", status);
+    api.get<ListResponse<AuditSummary>>(`/api/v1/audits?${params.toString()}`)
+      .then((res) => {
+        if (cancelled) return;
+        setItems(res.items);
+        setTotal(res.total);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load audits.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [page, debounced, status]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debounced, status]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -93,11 +94,11 @@ function AuditsView() {
             className="input h-9 pl-9"
           />
         </div>
-        <select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)} className="input h-9 w-48">
+        <select aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="input h-9 w-48">
           {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         {(debounced || status) && (
-          <button className="btn-ghost h-9 text-[12px]" onClick={() => { setSearch(""); setStatus(""); }}>
+          <button className="btn-ghost h-9 text-[12px]" onClick={() => { setSearch(""); setStatus(""); setPage(1); }}>
             <Icons.x width={14} height={14} /> Clear
           </button>
         )}

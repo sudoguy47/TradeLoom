@@ -5,9 +5,7 @@
 # Commercial extraction, reverse engineering, or redistribution is prohibited.
 # ==============================================================================
 """Verification Engine orchestrator coordinating deterministic rule evaluations."""
-from typing import Any, Dict
 
-from sqlalchemy.orm import Session
 
 from .rules_registry import RuleDefinition, registry
 
@@ -30,12 +28,6 @@ def _ensure_checks_registered():
 
 class VerificationEngine:
     """Production Verification Engine for UCP 600 & ISBP 821 deterministic compliance."""
-
-    @classmethod
-    def verify_audit(cls, db: Session, audit_id: str) -> Dict[str, Any]:
-        """Execute all active verification rules on the target audit presentation."""
-        from ..comparison import run_comparisons
-        return run_comparisons(db, audit_id)
 
     @classmethod
     def get_registered_rules(cls) -> list[RuleDefinition]:

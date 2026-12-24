@@ -209,7 +209,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     loadCounts();
     // The shell persists across navigations, so refresh the badges quietly on
     // an interval instead of refetching both endpoints on every route change.
-    const interval = window.setInterval(loadCounts, 60_000);
+    const interval = window.setInterval(() => {
+      if (!document.hidden) loadCounts();
+    }, 60_000);
     return () => {
       cancelled = true;
       window.clearInterval(interval);

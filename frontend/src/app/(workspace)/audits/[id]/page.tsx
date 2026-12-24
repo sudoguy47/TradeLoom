@@ -291,7 +291,7 @@ function AuditWorkspace() {
                 setFocusPage(pageNo);
                 setTab("extraction");
               }}
-              onChanged={async () => { await loadFindings(); await loadAudit(); await loadResults(); }}
+              onChanged={async () => { await Promise.all([loadFindings(), loadAudit(), loadResults()]); }}
             />
           )}
           {tab === "traceability" && (
@@ -311,7 +311,7 @@ function AuditWorkspace() {
               auditId={auditId}
               documents={audit.documents}
               canEdit={canEdit}
-              onChanged={async () => { await loadFindings(); await loadAudit(); await loadResults(); }}
+              onChanged={async () => { await Promise.all([loadFindings(), loadAudit(), loadResults()]); }}
             />
           )}
           {tab === "report" && (
@@ -602,6 +602,7 @@ function DocumentsTab({ audit, canEdit, onChanged, focusDocId, extractionByDoc, 
   onOpenExtraction: (docId: string) => void;
 }) {
   const [uploading, setUploading] = useState(false);
+  const [busyDocId, setBusyDocId] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ name: string; state: "pending" | "done" | "error"; message?: string }[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -640,13 +641,26 @@ function DocumentsTab({ audit, canEdit, onChanged, focusDocId, extractionByDoc, 
   }
 
   async function reclassify(doc: AuditDocument, documentType: string) {
-    await api.patch(`/api/v1/documents/${doc.id}/classification`, { document_type: documentType });
-    await onChanged();
+    // Re-extraction behind this select can take seconds (PDF parse + OCR +
+    // optional LLM): mark the row busy and disable the control instead of
+    // letting it look frozen and accept duplicate submissions.
+    setBusyDocId(doc.id);
+    try {
+      await api.patch(`/api/v1/documents/${doc.id}/classification`, { document_type: documentType });
+      await onChanged();
+    } finally {
+      setBusyDocId(null);
+    }
   }
 
   async function reprocess(doc: AuditDocument) {
-    await api.post(`/api/v1/documents/${doc.id}/reprocess`);
-    await onChanged();
+    setBusyDocId(doc.id);
+    try {
+      await api.post(`/api/v1/documents/${doc.id}/reprocess`);
+      await onChanged();
+    } finally {
+      setBusyDocId(null);
+    }
   }
 
   const focusedDoc = focusDocId ? audit.documents.find((d) => d.id === focusDocId) ?? null : null;
@@ -741,6 +755,7 @@ function DocumentsTab({ audit, canEdit, onChanged, focusDocId, extractionByDoc, 
                         <select
                           aria-label={`Document type for ${doc.original_filename}`}
                           value={doc.document_type}
+                          disabled={busyDocId === doc.id}
                           onChange={(e) => reclassify(doc, e.target.value)}
                           className="input h-8 w-44 text-[12px]"
                         >
@@ -764,7 +779,7 @@ function DocumentsTab({ audit, canEdit, onChanged, focusDocId, extractionByDoc, 
                           <Icons.download width={15} height={15} />
                         </button>
                         {canEdit && (
-                          <button className="icon-btn" title="Re-extract fields" aria-label={`Re-extract ${doc.original_filename}`} onClick={() => reprocess(doc)}>
+                          <button className="icon-btn" title="Re-extract fields" aria-label={`Re-extract ${doc.original_filename}`} disabled={busyDocId === doc.id} onClick={() => reprocess(doc)}>
                             <Icons.refresh width={15} height={15} />
                           </button>
                         )}
@@ -811,23 +826,26 @@ function ExtractionTab({ audit, canEdit, initialDocId, initialPage, onChanged }:
     }
   }, [initialPage]);
 
-  const load = useCallback(async (docId: string) => {
+  const load = useCallback(async (docId: string, isCancelled: () => boolean = () => false) => {
     setLoading(true);
     try {
       const data = await api.get<{ fields: ExtractedField[]; fields_verified: number }>(`/api/v1/documents/${docId}/extraction`);
+      if (isCancelled()) return;
       setFields(data.fields);
       setVerified(data.fields_verified);
     } catch {
-      setFields([]);
+      if (!isCancelled()) setFields([]);
     } finally {
-      setLoading(false);
+      if (!isCancelled()) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     if (selectedDocId) {
       setPage("all");
-      load(selectedDocId).catch(() => { setFields([]); });
+      let cancelled = false;
+      load(selectedDocId, () => cancelled).catch(() => { if (!cancelled) setFields([]); });
+      return () => { cancelled = true; };
     }
   }, [selectedDocId, load]);
 

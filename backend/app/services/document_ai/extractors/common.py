@@ -48,13 +48,24 @@ def parse_currency_and_amount(raw: str) -> tuple[Optional[str], Optional[Decimal
     if not text:
         return None, None
     curr: Optional[str] = None
-    m_curr = re.search(r"([$€£৳])|(?<![A-Za-z])([A-Za-z]{3})(?=\s|\d|$)", text)
+    m_curr = re.search(r"([$€£¥₹৳])|(?<![A-Za-z])([A-Za-z]{3})(?=\s|\d|$)", text)
     if m_curr:
         tok = m_curr.group(1) or m_curr.group(2)
         norm = normalize_currency(tok)
         if norm in _KNOWN_CURRENCIES:
             curr = norm
-    amt_str = re.sub(r"([$€£৳]|\b[A-Za-z]{3}\b)", " ", text)
+    if curr is None:
+        m_word = re.search(r"\b(dollars?|euros?|pounds?|taka|yen|yuan)\b", text, re.IGNORECASE)
+        if m_word:
+            norm = normalize_currency(m_word.group(1))
+            if norm in _KNOWN_CURRENCIES:
+                curr = norm
+    amt_str = re.sub(
+        r"([$€£¥₹৳]|\b[A-Za-z]{3}\b|\b(?:dollars?|euros?|pounds?|taka|yen|yuan)\b)",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
     amt_dec = parse_amount(amt_str)
     return curr, amt_dec
 
@@ -77,19 +88,6 @@ def extract_labeled_line(
     if not val or _GENERIC_LABEL_LINE_RE.match(val):
         return None
     return val, m.group(0).strip()
-
-
-def extract_labeled_match(
-    full_text: str,
-    labels: list[str],
-    value_regex: str = r"([^\n]+)",
-    require_colon: bool = False,
-) -> Optional[re.Match]:
-    """Match a line-anchored label and return the regex Match object."""
-    lbl_alt = "|".join(labels)
-    sep = r"[ \t]*:[ \t]*(?:\n[ \t]*)?" if require_colon else r"[ \t]*(?::[ \t]*\n?[ \t]*|[ \t]+)"
-    pattern = rf"(?im)^[ \t]*(?:{lbl_alt}){sep}{value_regex}"
-    return re.search(pattern, full_text)
 
 
 def extract_multiline_section(

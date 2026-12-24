@@ -11,16 +11,6 @@ from rapidfuzz import fuzz
 from ..normalization import normalize_currency, normalize_date, parse_amount, parse_quantity
 
 
-class BoundingBox(BaseModel):
-    x0: float
-    y0: float
-    x1: float
-    y1: float
-
-    def to_list(self) -> list[float]:
-        return [self.x0, self.y0, self.x1, self.y1]
-
-
 class EvidenceSpan(BaseModel):
     page: int = 1
     bbox: Optional[list[float]] = None
@@ -449,9 +439,8 @@ def _check_value_supported_by_text(
 
     # 4. Percentage normalization
     if field_name in PERCENTAGE_FIELDS or "%" in val_str:
-        m_pct_val = re.search(r"(\d+(?:\.\d+)?)", val_str.replace(",", "."))
-        if m_pct_val:
-            target_pct = Decimal(m_pct_val.group(1))
+        target_pct = parse_amount(val_str)
+        if target_pct is not None:
             for m_src in _PCT_TOKEN_RE.finditer(source_text):
                 src_dec = parse_amount(m_src.group(1))
                 if src_dec is not None and src_dec == target_pct:
@@ -703,9 +692,8 @@ def _find_normalized_source_span(
                     return line.strip()
 
     if field_name in PERCENTAGE_FIELDS or "%" in val_str:
-        m_pct = re.search(r"(\d+(?:\.\d+)?)", val_str.replace(",", "."))
-        if m_pct:
-            target_pct = Decimal(m_pct.group(1))
+        target_pct = parse_amount(val_str)
+        if target_pct is not None:
             for m_src in _PCT_TOKEN_RE.finditer(page_text):
                 dec = parse_amount(m_src.group(1))
                 if dec is not None and dec == target_pct:

@@ -56,17 +56,6 @@ from .normalization import (
 logger = logging.getLogger("tradeloom.extraction")
 settings = get_settings()
 
-DOCUMENT_TYPES = [
-    "lc",
-    "commercial_invoice",
-    "packing_list",
-    "bill_of_lading",
-    "certificate_of_origin",
-    "insurance_certificate",
-    "inspection_certificate",
-    "other",
-]
-
 DOC_TYPE_LABELS = {
     "lc": "Letter of Credit",
     "commercial_invoice": "Commercial Invoice",

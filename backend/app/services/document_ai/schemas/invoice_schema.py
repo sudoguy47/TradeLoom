@@ -14,14 +14,6 @@ class InvoiceLineItem(BaseModel):
     unit_price: Optional[Decimal] = None
     total_amount: Optional[Decimal] = None
 
-    def validate_arithmetic(self, tolerance: Decimal = Decimal("0.02")) -> bool:
-        """Verify quantity * unit_price == total_amount within rounding tolerance."""
-        if self.quantity is not None and self.unit_price is not None and self.total_amount is not None:
-            expected = (self.quantity * self.unit_price).quantize(Decimal("0.01"))
-            diff = abs(expected - self.total_amount)
-            return diff <= tolerance
-        return True
-
 
 class InvoiceSchema(BaseModel):
     invoice_number: str = Field(default="", description="Invoice Number")
