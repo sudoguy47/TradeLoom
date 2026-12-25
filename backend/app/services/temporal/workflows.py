@@ -178,14 +178,16 @@ class DocumentProcessingWorkflow:
             approval_decision = None
             if require_approval_for_high_risk and verify_summary.get("human_review_required"):
                 self.current_stage = "WAITING_FOR_APPROVAL"
-                self.waiting_for_approval = True
                 wait_rec = await workflow.execute_activity(
                     record_waiting_for_approval_activity,
                     args=[audit_id, organization_id, actor_id],
                     start_to_close_timeout=timedelta(seconds=30),
                     retry_policy=retry_policy,
                 )
+                # Publish waiting state only WITH the approval id: progress
+                # queries must never observe waiting=true + pending=None.
                 self.pending_approval_id = wait_rec.get("approval_id")
+                self.waiting_for_approval = True
                 await workflow.wait_condition(
                     lambda: self._approval_decision is not None or self._cancelled,
                     timeout=timedelta(hours=24),

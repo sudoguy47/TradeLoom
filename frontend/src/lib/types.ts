@@ -20,6 +20,8 @@ export interface AuthUser {
   id: string;
   email: string;
   full_name: string;
+  email_verified?: boolean;
+  mfa_enabled?: boolean;
   organizations: OrganizationRef[];
   organization: OrganizationRef | null;
 }
@@ -412,6 +414,11 @@ export interface NotificationIntegrationStatus {
     configured: boolean;
     enabled: boolean;
     from_address: string;
+    org_provider?: string;
+    env_provider?: string;
+    available_providers?: string[];
+    smtp_configured?: boolean;
+    resend_configured?: boolean;
   };
   supported_events: string[];
 }

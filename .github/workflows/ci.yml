@@ -7,6 +7,17 @@ on:
     branches: [main, develop]
 
 jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   backend-quality-and-tests:
     runs-on: ubuntu-latest
     defaults:
@@ -26,12 +37,17 @@ jobs:
         run: ruff check app
       - name: Bandit static security scan
         run: bandit -r app -c pyproject.toml
+      # CVE-2026-137940 (Pillow ImageMath INT32_MIN/-1): no fix version published
+      # yet; not exploitable here — ImageMath is never called and TIFF uploads
+      # are rejected by extension+magic validation. Revisit when a fix ships.
+      - name: Dependency vulnerability scan (pip-audit)
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - name: Verify Alembic migration head on fresh SQLite DB
         env:
           DATABASE_URL: sqlite:///./ci_migration_check.db
         run: alembic upgrade head
       - name: Run pytest suite
-        run: pytest tests/unit tests/security tests/ai tests/ocr tests/mcp tests/test_docs.py tests/test_multi_llm.py tests/test_rag.py tests/automation/test_n8n_notifications.py tests/automation/test_notifications_p0c.py tests/automation/test_temporal_p1a.py tests/adversarial tests/test_p0_foundation.py tests/test_evidence_graph_p1d.py tests/test_phase7_p2_intelligence.py -q
+        run: pytest tests/unit tests/security tests/ai tests/ocr tests/mcp tests/test_docs.py tests/test_multi_llm.py tests/test_rag.py tests/automation/test_n8n_notifications.py tests/automation/test_notifications_p0c.py tests/automation/test_email_provider_switch.py tests/automation/test_temporal_p1a.py tests/adversarial tests/test_p0_foundation.py tests/test_evidence_graph_p1d.py tests/test_phase7_p2_intelligence.py -q
 
   frontend-quality-and-tests:
     runs-on: ubuntu-latest

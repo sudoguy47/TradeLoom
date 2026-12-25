@@ -198,7 +198,7 @@ def register_mcp_meta_routes(app: FastAPI) -> None:
             "authorization_servers": [],
             "bearer_methods_supported": ["header"],
             "scopes_supported": ["read", "write"],
-            "token_endpoint_note": "No OAuth token endpoint; mint/revoke MCP PATs via /api/v1/mcp/tokens with a dashboard session.",
+            "token_endpoint_note": "No OAuth token endpoint; mint/revoke MCP PATs via /api/v1/mcp/tokens with a dashboard session.",  # nosec B105 -- informational text, not a credential
         }
 
     @app.get("/api/v1/mcp/health")

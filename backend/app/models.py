@@ -34,6 +34,10 @@ class Organization(Base):
     name = Column(String(200), nullable=False)
     slug = Column(String(120), unique=True, nullable=False, index=True)
     retention_days = Column(Integer, default=365)
+    # Per-org email delivery method selected in the Notifications panel:
+    # "" = server env default (EMAIL_PROVIDER), otherwise "smtp" | "resend".
+    # Server credentials themselves stay in deployment env, never in the DB/UI.
+    email_provider = Column(String(20), default="", server_default="", nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 

@@ -232,9 +232,30 @@ class _UnconfiguredFutureAdapter(EmailProvider):
         )
 
 
-def get_email_provider() -> EmailProvider:
+EMAIL_PROVIDER_CHOICES = ("smtp", "resend")
+
+
+def resolve_email_provider_name(db=None, organization_id: str | None = None) -> str:
+    """Effective provider name: the organization's panel selection wins over
+    the server env default (EMAIL_PROVIDER). Credentials (SMTP host/password,
+    RESEND_API_KEY) always come from server env regardless of selection."""
     settings = get_settings()
-    prov = (settings.EMAIL_PROVIDER or "smtp").strip().lower()
+    env_default = (settings.EMAIL_PROVIDER or "smtp").strip().lower()
+    if db is not None and organization_id:
+        try:
+            from ...models import Organization
+
+            org = db.get(Organization, organization_id)
+            selected = ((org.email_provider if org else "") or "").strip().lower()
+            if selected in EMAIL_PROVIDER_CHOICES:
+                return selected
+        except Exception as exc:  # fall back to env default, but stay visible in logs
+            logger.warning("Could not resolve org email provider for %s: %s", organization_id, exc)
+    return env_default
+
+
+def get_email_provider(db=None, organization_id: str | None = None) -> EmailProvider:
+    prov = resolve_email_provider_name(db=db, organization_id=organization_id)
     if prov == "smtp":
         return SMTPEmailProvider()
     if prov == "resend":

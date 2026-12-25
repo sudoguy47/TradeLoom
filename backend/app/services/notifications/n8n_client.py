@@ -380,7 +380,7 @@ def send_email_notification(
         documents=_audit_documents(db, audit.id) if audit else [],
     )
     subject, text_body, html_body = render_domain_event_email(domain_evt)
-    provider = get_email_provider()
+    provider = get_email_provider(db=db, organization_id=organization_id)
 
     log_entry = NotificationLog(
         organization_id=organization_id,
@@ -514,7 +514,7 @@ def dispatch_notification_event(
                 correlation_id=correlation_id,
             )
         )
-    if send_email and get_email_provider().is_configured():
+    if send_email and get_email_provider(db=db, organization_id=organization_id).is_configured():
         logs.append(
             send_email_notification(
                 db,
@@ -562,7 +562,7 @@ def trigger_appropriate_n8n_notifications(
                 error_message=error_message or audit.error_message, client=client,
             )
         )
-        if get_email_provider().is_configured():
+        if get_email_provider(db=db, organization_id=org_id).is_configured():
             logs.extend(
                 dispatch_notification_event(
                     db, org_id, EVENT_AUDIT_FAILED, audit=audit, error_message=error_message or audit.error_message, client=client
@@ -576,14 +576,14 @@ def trigger_appropriate_n8n_notifications(
 
     if has_critical:
         logs.append(send_n8n_notification(db, org_id, audit.id, EVENT_CRITICAL_DISCREPANCY, client=client))
-        if get_email_provider().is_configured():
+        if get_email_provider(db=db, organization_id=org_id).is_configured():
             logs.extend(dispatch_notification_event(db, org_id, EVENT_FINDING_CRITICAL, audit=audit, client=client))
 
     if audit.status == "review_required" or open_findings > 0:
         logs.extend(dispatch_notification_event(db, org_id, EVENT_REVIEW_REQUIRED, audit=audit, client=client))
     elif audit.status == "completed":
         logs.append(send_n8n_notification(db, org_id, audit.id, EVENT_VERIFICATION_COMPLETED, client=client))
-        if get_email_provider().is_configured():
+        if get_email_provider(db=db, organization_id=org_id).is_configured():
             logs.extend(dispatch_notification_event(db, org_id, EVENT_AUDIT_COMPLETED, audit=audit, client=client))
 
     return logs

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..database import get_db
 from ..deps import ROLE_RANK, get_current_user, get_user_org_membership, verify_audit_access
-from ..models import Audit, NotificationLog, NotificationPreference, User
+from ..models import Audit, NotificationLog, NotificationPreference, Organization, User
 from ..services.notifications import (
     CANONICAL_EVENTS,
     SUPPORTED_EVENTS,
@@ -92,7 +92,8 @@ def get_notification_integration_status(
     """Report non-secret connection status of n8n webhook and email delivery channels."""
     membership = get_user_org_membership(user, db, org_id=x_organization_id)
     settings = get_settings()
-    email_provider = get_email_provider()
+    email_provider = get_email_provider(db=db, organization_id=membership.organization_id)
+    org_row = db.get(Organization, membership.organization_id)
     pref = get_effective_preferences(db, membership.organization_id, user.id)
     return {
         "organization_id": membership.organization_id,
@@ -108,8 +109,53 @@ def get_notification_integration_status(
             "configured": email_provider.is_configured(),
             "enabled": bool(settings.EMAIL_ENABLED),
             "from_address": settings.EMAIL_FROM if email_provider.is_configured() else "",
+            # Panel switch state: org selection ("" = server env default),
+            # the env default itself, and what the org can choose between.
+            "org_provider": ((org_row.email_provider if org_row else "") or "").strip().lower(),
+            "env_provider": (settings.EMAIL_PROVIDER or "smtp").strip().lower(),
+            "available_providers": ["smtp", "resend"],
+            "smtp_configured": bool(settings.EMAIL_ENABLED and settings.SMTP_HOST.strip()),
+            "resend_configured": bool(settings.EMAIL_ENABLED and settings.RESEND_API_KEY.strip()),
         },
         "supported_events": CANONICAL_EVENTS,
+    }
+
+
+class EmailProviderUpdate(BaseModel):
+    # "" = follow the server env default (EMAIL_PROVIDER); otherwise force this org to SMTP or Resend.
+    provider: str = Field(default="", pattern="^(|smtp|resend)$")
+
+
+@router.put("/notifications/email-provider")
+def update_email_provider(
+    payload: EmailProviderUpdate,
+    x_organization_id: Optional[str] = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Switch this organization's email delivery method (SMTP or Resend).
+
+    Admin/owner only (it changes org-wide delivery). Only the *method* is
+    stored here — credentials (SMTP_HOST/USERNAME/PASSWORD, RESEND_API_KEY,
+    RESEND_FROM) stay in server deployment env and are never accepted or
+    returned by this API. Auth/system emails (password reset etc.) always use
+    the server env default provider.
+    """
+    membership = get_user_org_membership(user, db, org_id=x_organization_id)
+    if ROLE_RANK.get(membership.role, 0) < ROLE_RANK["admin"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only organization admins or owners can change the email provider.")
+    org = db.get(Organization, membership.organization_id)
+    if not org:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organization not found.")
+    org.email_provider = payload.provider.strip().lower()
+    db.commit()
+    provider = get_email_provider(db=db, organization_id=org.id)
+    return {
+        "ok": True,
+        "organization_id": org.id,
+        "org_provider": org.email_provider,
+        "provider": provider.name,
+        "configured": provider.is_configured(),
     }
 
 
@@ -371,12 +417,12 @@ def test_email_delivery(
     if membership.role not in ("owner", "admin", "auditor"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only auditors and administrators can trigger test emails.")
 
-    provider = get_email_provider()
+    provider = get_email_provider(db=db, organization_id=membership.organization_id)
     if not provider.is_configured():
         return {
             "ok": False,
             "status": "skipped",
-            "message": f"Email provider '{provider.name}' is disabled or unconfigured (check EMAIL_ENABLED and SMTP_HOST).",
+            "message": f"Email provider '{provider.name}' is disabled or unconfigured (check EMAIL_ENABLED and the provider's server credentials).",
         }
 
     pref = get_effective_preferences(db, membership.organization_id, user.id)

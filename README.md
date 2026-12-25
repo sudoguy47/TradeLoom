@@ -341,7 +341,17 @@ TradeLoom includes an enterprise-grade MCP Server mounted directly on FastAPI. E
 * **Streamable HTTP:** `https://tradeloom-ykeh.onrender.com/mcp/`
 * **Server-Sent Events (SSE):** `https://tradeloom-ykeh.onrender.com/mcp-sse/sse`
 
-For detailed client configuration for Claude Desktop and Cursor, see [docs/MCP_SERVER.md](docs/MCP_SERVER.md).
+For detailed client configuration for Claude Desktop and Cursor, see [docs/MCP_SERVER.md](docs/MCP_SERVER.md). Production remote MCP (PAT authentication, tool inventory, deployment): [docs/MCP_INTEGRATION.md](docs/MCP_INTEGRATION.md).
+
+---
+
+## 📧 Email Notifications (SMTP / Resend)
+
+Audit completion, critical-discrepancy, approval, and failure alerts are emailed to authorized organization recipients only (never raw document text). Delivery uses one of two methods — **SMTP** (`EMAIL_PROVIDER=smtp`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_USERNAME`/`SMTP_PASSWORD`, `SMTP_USE_TLS`) or **Resend** (`EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `RESEND_FROM`) — both gated by `EMAIL_ENABLED=true`.
+
+In **Notifications & Automation → Email Delivery**, organization admins/owners pick the method with the **SMTP / Resend switch**; the choice is stored per organization (blank = follow the server `EMAIL_PROVIDER` default), while credentials always stay in server environment variables. Use **Test email** to verify delivery end-to-end.
+
+<img src="docs/assets/email-notification.jpg" width="720" alt="TradeLoom audit notification email — test notification with audit details, documents examined, and discrepancy findings">
 
 ---
 

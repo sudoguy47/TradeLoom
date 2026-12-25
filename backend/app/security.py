@@ -120,7 +120,7 @@ def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-MCP_TOKEN_PREFIX = "tlmcp_"
+MCP_TOKEN_PREFIX = "tlmcp_"  # nosec B105 -- public token-type prefix, not a secret
 
 
 def generate_mcp_token() -> tuple[str, str, str]:

@@ -255,17 +255,23 @@ async def investigate_audit_discrepancies_async(
     user: User,
     force: bool = False,
     model_override: Optional[Any] = None,
+    severities: Optional[List[str]] = None,
 ) -> BatchInvestigationResponse:
-    """Batch investigate all open discrepancy findings for an audit presentation."""
+    """Batch investigate open discrepancy findings for an audit presentation.
+
+    When `severities` is given (e.g. Temporal Stage 6 passes critical/high),
+    only findings with those severities are investigated.
+    """
     audit, _ = verify_audit_access(db, user, audit_id, min_role="auditor")
 
-    findings = (
+    findings_q = (
         db.query(Finding)
         .filter(Finding.audit_id == audit.id)
         .filter(Finding.status != "resolved")
-        .order_by(Finding.created_at.asc())
-        .all()
     )
+    if severities:
+        findings_q = findings_q.filter(Finding.severity.in_(severities))
+    findings = findings_q.order_by(Finding.created_at.asc()).all()
 
     results: List[InvestigationResponse] = []
     investigated = 0

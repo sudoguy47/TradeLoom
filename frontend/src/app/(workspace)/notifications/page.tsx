@@ -35,6 +35,7 @@ export default function NotificationsPage() {
   const [saving, setSaving] = useState(false);
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
+  const [switchingEmailProvider, setSwitchingEmailProvider] = useState(false);
   const [testEmailAddr, setTestEmailAddr] = useState("");
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
   const [recipientsInput, setRecipientsInput] = useState("");
@@ -142,6 +143,29 @@ export default function NotificationsPage() {
     }
   }
 
+  async function switchEmailProvider(next: "smtp" | "resend") {
+    if (switchingEmailProvider) return;
+    setSwitchingEmailProvider(true);
+    setBanner(null);
+    try {
+      const res = await api.put<{ ok: boolean; provider: string; configured: boolean }>(
+        "/api/v1/notifications/email-provider",
+        { provider: next }
+      );
+      setBanner({
+        ok: true,
+        text: res.configured
+          ? `Email delivery switched to ${res.provider.toUpperCase()} for this organization.`
+          : `Email delivery switched to ${res.provider.toUpperCase()}, but its server credentials are not configured yet (see deployment env).`,
+      });
+    } catch (err) {
+      setBanner({ ok: false, text: err instanceof Error ? err.message : "Could not switch email provider." });
+    } finally {
+      setSwitchingEmailProvider(false);
+      await loadAll();
+    }
+  }
+
   function toggleEvent(ev: string) {
     if (!pref) return;
     const exists = pref.event_subscriptions.includes(ev);
@@ -160,7 +184,7 @@ export default function NotificationsPage() {
           <div>
             <h1 className="text-[22px] font-bold tracking-tight text-ink">Notifications & Automation</h1>
             <p className="mt-1 text-[13px] text-muted">
-              Manage n8n HMAC webhook automation, SMTP email notifications, event subscriptions, and delivery logs.
+              Manage n8n HMAC webhook automation, SMTP/Resend email notifications, event subscriptions, and delivery logs.
             </p>
           </div>
           <button onClick={loadAll} className="btn-secondary h-9 text-[12px]" type="button">
@@ -222,6 +246,36 @@ export default function NotificationsPage() {
                 <p className="mt-2 text-[12px] text-muted">
                   Sends sanitized audit completion, critical finding, approval, and failure alerts strictly to authorized organization recipients.
                 </p>
+                <div className="mt-4">
+                  <p className="label mb-2">Delivery method (this organization)</p>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Email delivery method">
+                    {(["smtp", "resend"] as const).map((p) => {
+                      const active = (statusData?.email.provider ?? "smtp").toLowerCase() === p;
+                      const ready = p === "smtp" ? statusData?.email.smtp_configured : statusData?.email.resend_configured;
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          disabled={!isAdmin || switchingEmailProvider}
+                          aria-pressed={active}
+                          onClick={() => switchEmailProvider(p)}
+                          className={`${active ? "btn-primary" : "btn-secondary"} h-9 text-[12px] uppercase disabled:opacity-50`}
+                        >
+                          {p}
+                          {ready === true ? " · ready" : ready === false ? " · not configured" : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-[11px] text-muted">
+                    {isAdmin
+                      ? "Credentials stay in the server environment (SMTP host / RESEND_API_KEY); this switch only chooses the method."
+                      : "Only organization admins can change the delivery method."}
+                    {(statusData?.email.org_provider ?? "") === "" && statusData?.email.env_provider
+                      ? ` Currently following the server default (${statusData.email.env_provider.toUpperCase()}).`
+                      : ""}
+                  </p>
+                </div>
                 {canTest && (
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <input
@@ -343,8 +397,9 @@ export default function NotificationsPage() {
                   onChange={(e) => setChannelFilter(e.target.value)}
                 >
                   <option value="">All channels</option>
+                  <option value="in_app">In-App</option>
                   <option value="n8n_webhook">n8n Webhook</option>
-                  <option value="email">Email (SMTP)</option>
+                  <option value="email">Email</option>
                 </select>
               </div>
               {logs.length === 0 ? (
@@ -383,7 +438,24 @@ export default function NotificationsPage() {
                           </td>
                           <td className="py-2.5 pr-3 text-muted">{item.recipient || item.endpoint_url || "—"}</td>
                           <td className="py-2.5 pr-3 text-muted">{item.attempts}</td>
-                          <td className="py-2.5 pr-3 text-muted">{item.acknowledged_at ? "Acked" : "—"}</td>
+                          <td className="py-2.5 pr-3 text-muted">
+                            {item.acknowledged_at ? "Acked" : item.channel === "in_app" && item.status === "pending" ? (
+                              <button
+                                type="button"
+                                className="btn-secondary h-7 px-2 text-[11px]"
+                                onClick={async () => {
+                                  try {
+                                    await api.post(`/api/v1/notifications/${item.id}/read`, {});
+                                    await loadAll();
+                                  } catch {
+                                    await loadAll();
+                                  }
+                                }}
+                              >
+                                Mark read
+                              </button>
+                            ) : "—"}
+                          </td>
                           <td className="py-2.5 text-[#f0a3a3]">{item.error_message || "—"}</td>
                         </tr>
                       ))}
