@@ -82,6 +82,20 @@ def _ensure_legacy_columns():
             ("allowed_providers", json_type),
             ("task_routing", json_type),
         ],
+        # Security-hardening columns (alembic e8f9a0b1c2d3 / b7c8d9e0f1a2).
+        # create_all() above creates missing *tables* but never adds columns to
+        # existing ones — without these, every login 500s on a pre-hardening DB
+        # (e.g. Render services whose start command skips `alembic upgrade head`).
+        "users": [
+            ("token_version", "INTEGER NOT NULL DEFAULT 0"),
+            ("email_verified_at", dt_type),
+            ("mfa_secret_enc", "TEXT NOT NULL DEFAULT ''"),
+            ("mfa_enabled", f"{bool_type} NOT NULL DEFAULT 0" if is_sqlite else f"{bool_type} NOT NULL DEFAULT FALSE"),
+            ("mfa_recovery_hashes", json_type),
+        ],
+        "organizations": [
+            ("email_provider", "VARCHAR(20) NOT NULL DEFAULT ''"),
+        ],
     }
 
     statements = []
