@@ -1,0 +1,85 @@
+:root {
+  color-scheme: dark;
+  /* Linear Precision · Unslop Core Token Source of Truth */
+  --unslop-color-background: #08090a;
+  --unslop-color-surface: #0f1011;
+  --unslop-color-surface-elevated: #161719;
+  --unslop-color-text: #f7f8f8;
+  --unslop-color-text-muted: #9297a1;
+  --unslop-color-border: rgba(255, 255, 255, 0.09);
+  --unslop-color-accent: #5e6ad2;
+  --unslop-color-accent-text: #ffffff;
+  --unslop-color-interactive: #1c1e22;
+  --unslop-color-success: #4cb782;
+  --unslop-color-warning: #d7a642;
+  --unslop-color-danger: #eb5757;
+  --unslop-color-info: #70a5eb;
+  --unslop-color-focus: #5e6ad2;
+
+  /* Typography */
+  --unslop-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;
+  --unslop-font-display: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;
+  --unslop-font-body: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;
+  --unslop-font-mono: Berkeley Mono, SFMono-Regular, Consolas, monospace;
+
+  --unslop-text-xs: 0.75rem;
+  --unslop-text-sm: 0.875rem;
+  --unslop-text-base: 0.875rem;
+  --unslop-text-lg: 1.125rem;
+  --unslop-text-xl: 1.25rem;
+  --unslop-text-2xl: 1.5rem;
+  --unslop-text-3xl: clamp(1.75rem, 2.4vw, 2.25rem);
+  --unslop-text-4xl: clamp(2.25rem, 5vw, 2.75rem);
+
+  --unslop-tracking-display: -0.045em;
+  --unslop-tracking-body: -0.011em;
+
+  /* Geometry */
+  --unslop-radius-sm: 4px;
+  --unslop-radius-md: 6px;
+  --unslop-radius-lg: 8px;
+  --unslop-radius-xl: 12px;
+  --unslop-radius-full: 9999px;
+
+  /* Elevation */
+  --unslop-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --unslop-shadow-md: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.28);
+  --unslop-shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 16px 48px rgba(0, 0, 0, 0.36);
+
+  /* Spacing Grid (4px base) */
+  --unslop-space-0: 0px;
+  --unslop-space-4: 4px;
+  --unslop-space-8: 8px;
+  --unslop-space-12: 12px;
+  --unslop-space-16: 16px;
+  --unslop-space-20: 20px;
+  --unslop-space-24: 24px;
+  --unslop-space-32: 32px;
+  --unslop-space-40: 40px;
+  --unslop-space-48: 48px;
+  --unslop-space-64: 64px;
+
+  /* Motion */
+  --unslop-duration: 140ms;
+  --unslop-easing: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+  /* Layout */
+  --unslop-content-max: 1200px;
+  --unslop-border-width: 1px;
+  --unslop-grid-gap: 16px;
+  --unslop-content-inset: 24px;
+
+  /* Semantic Derived Surfaces (derived strictly from core tokens) */
+  --border-strong: color-mix(in srgb, var(--unslop-color-text) 18%, transparent);
+  --accent-tint: color-mix(in srgb, var(--unslop-color-accent) 14%, var(--unslop-color-surface));
+  --accent-border: color-mix(in srgb, var(--unslop-color-accent) 48%, transparent);
+  --info-tint: color-mix(in srgb, var(--unslop-color-info) 12%, var(--unslop-color-surface));
+  --info-border: color-mix(in srgb, var(--unslop-color-info) 38%, transparent);
+  --success-tint: color-mix(in srgb, var(--unslop-color-success) 12%, var(--unslop-color-surface));
+  --success-border: color-mix(in srgb, var(--unslop-color-success) 38%, transparent);
+  --warning-tint: color-mix(in srgb, var(--unslop-color-warning) 12%, var(--unslop-color-surface));
+  --warning-border: color-mix(in srgb, var(--unslop-color-warning) 38%, transparent);
+  --danger-tint: color-mix(in srgb, var(--unslop-color-danger) 12%, var(--unslop-color-surface));
+  --danger-border: color-mix(in srgb, var(--unslop-color-danger) 40%, transparent);
+  --muted-tint: color-mix(in srgb, var(--unslop-color-text-muted) 10%, var(--unslop-color-surface));
+}

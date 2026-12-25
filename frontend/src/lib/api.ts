@@ -25,6 +25,11 @@ export function getToken(): string | null {
   return window.localStorage.getItem(TOKEN_KEY);
 }
 
+export function getRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(REFRESH_KEY);
+}
+
 export function getStoredUser(): string | null {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem(USER_KEY);

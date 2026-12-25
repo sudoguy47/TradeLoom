@@ -20,7 +20,7 @@ const THEME_KEY = "tradeloom_login_theme";
  * Preference persists in localStorage; logic unchanged: POST /auth/login, demo fill, register link.
  */
 export default function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, completeMfa } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -28,6 +28,8 @@ export default function LoginPage() {
   const [capsLock, setCapsLock] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
   const [dark, setDark] = useState(false);
 
   useEffect(() => {
@@ -61,10 +63,29 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
+      const res = await login(email.trim(), password);
+      if (res.mfa_required) {
+        setMfaToken(res.mfa_token);
+        setSubmitting(false);
+        return;
+      }
       router.replace("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed.");
+      setSubmitting(false);
+    }
+  }
+
+  async function onMfaSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!mfaToken) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await completeMfa(mfaToken, mfaCode.trim());
+      router.replace("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Verification failed.");
       setSubmitting(false);
     }
   }
@@ -133,6 +154,69 @@ export default function LoginPage() {
             <h2 className="serif-display text-[clamp(1.9rem,3vw,2.75rem)] font-medium leading-none">Sign in</h2>
           </div>
 
+          {mfaToken ? (
+            <form onSubmit={onMfaSubmit} className="mt-10 space-y-5">
+              <div>
+                <label htmlFor="mfaCode" className={labelClass}>
+                  Verification code
+                </label>
+                <p className={`mb-3 text-[12px] leading-5 ${dark ? "text-[#9297a1]" : "text-[#5f636b]"}`}>
+                  Enter the 6-digit code from your authenticator app, or one of your recovery codes.
+                </p>
+                <div className={underlineField}>
+                  <input
+                    id="mfaCode"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    required
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value)}
+                    className={textInput}
+                    placeholder="123456"
+                  />
+                </div>
+              </div>
+              {error && (
+                <div
+                  role="alert"
+                  className={`flex items-start gap-2 border px-3 py-2.5 text-[13px] leading-5 ${
+                    dark
+                      ? "border-[#eb5757]/30 bg-[#eb5757]/10 text-[#f0a3a3]"
+                      : "border-[#912018]/25 bg-[#912018]/5 text-[#912018]"
+                  }`}
+                >
+                  <Icons.alert width={15} height={15} className="mt-0.5 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`inline-flex h-[52px] w-full items-center justify-center gap-2 px-4 text-[15px] font-medium transition-colors duration-150 ease-unslop disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${
+                  dark
+                    ? "bg-[#f7f8f8] text-[#0b0d12] hover:bg-white/85"
+                    : "bg-[#0b0d12] text-white hover:bg-[#262a32]"
+                }`}
+              >
+                {submitting ? (
+                  <>
+                    <Spinner className={`h-4 w-4 ${dark ? "text-[#0b0d12]" : "text-white"}`} /> Verifying…
+                  </>
+                ) : (
+                  "Verify & sign in"
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMfaToken(null); setMfaCode(""); setError(null); }}
+                className={`text-[13px] font-medium underline underline-offset-4 ${dark ? "text-[#9297a1] hover:text-[#f7f8f8]" : "text-[#5f636b] hover:text-[#111318]"}`}
+              >
+                Back to sign in
+              </button>
+            </form>
+          ) : (
           <form onSubmit={onSubmit} className="mt-10 space-y-9" noValidate={false}>
             <div>
               <label htmlFor="email" className={labelClass}>
@@ -238,6 +322,18 @@ export default function LoginPage() {
               </button>
             </div>
           </form>
+          )}
+
+          <p className={`mt-4 text-[13px] ${dark ? "text-[#9297a1]" : "text-[#5f636b]"}`}>
+            <Link
+              href="/forgot-password"
+              className={`font-medium underline underline-offset-4 ${
+                dark ? "text-[#f7f8f8] hover:text-[#16A6A0]" : "text-[#111318] hover:text-[#0e7a76]"
+              }`}
+            >
+              Forgot your password?
+            </Link>
+          </p>
 
           <p className={`mt-7 text-[13px] ${dark ? "text-[#9297a1]" : "text-[#5f636b]"}`}>
             New to TradeLoom?{" "}

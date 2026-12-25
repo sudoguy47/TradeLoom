@@ -9,13 +9,18 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, clearSession, getStoredUser, getToken, storeSession } from "./api";
+import { api, clearSession, getRefreshToken, getStoredUser, getToken, storeSession } from "./api";
 import type { AuthUser } from "./types";
+
+export type LoginOutcome =
+  | { mfa_required: true; mfa_token: string }
+  | { mfa_required?: false; access_token: string; refresh_token: string; user: AuthUser };
 
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<LoginOutcome>;
+  completeMfa: (mfaToken: string, code: string) => Promise<void>;
   register: (fullName: string, email: string, password: string, orgName: string) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
@@ -40,10 +45,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(false);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string): Promise<LoginOutcome> => {
+    const res = await api.post<LoginOutcome>("/api/v1/auth/login", { email, password });
+    if (res.mfa_required) {
+      // No tokens issued yet — the caller drives the second-factor step.
+      return res;
+    }
+    storeSession(res.access_token, res.refresh_token, res.user);
+    setUser(res.user);
+    return res;
+  }, []);
+
+  const completeMfa = useCallback(async (mfaToken: string, code: string) => {
     const res = await api.post<{ access_token: string; refresh_token: string; user: AuthUser }>(
-      "/api/v1/auth/login",
-      { email, password }
+      "/api/v1/auth/mfa/verify",
+      { mfa_token: mfaToken, code }
     );
     storeSession(res.access_token, res.refresh_token, res.user);
     setUser(res.user);
@@ -59,7 +75,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
-    api.post("/api/v1/auth/logout").catch(() => undefined);
+    const refreshToken = getRefreshToken();
+    api.post("/api/v1/auth/logout", refreshToken ? { refresh_token: refreshToken } : undefined).catch(() => undefined);
     clearSession();
     setUser(null);
     window.location.href = "/login";
@@ -72,8 +89,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refreshUser }),
-    [user, loading, login, register, logout, refreshUser]
+    () => ({ user, loading, login, completeMfa, register, logout, refreshUser }),
+    [user, loading, login, completeMfa, register, logout, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

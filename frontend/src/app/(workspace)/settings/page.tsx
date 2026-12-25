@@ -453,6 +453,14 @@ export default function SettingsPage() {
   const [profileNote, setProfileNote] = useState<string | null>(null);
   const [passwordNote, setPasswordNote] = useState<string | null>(null);
 
+  const [mfaEnroll, setMfaEnroll] = useState<{ secret: string; otpauth_uri: string } | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [disableCode, setDisableCode] = useState("");
+  const [disablePassword, setDisablePassword] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [mfaMsg, setMfaMsg] = useState<string | null>(null);
+  const [secEvents, setSecEvents] = useState<{ id: string; event_type: string; outcome: string; ip_address: string; created_at: string | null }[]>([]);
+
   const [ruleset, setRuleset] = useState<Ruleset | null>(null);
   const [showAllRules, setShowAllRules] = useState(false);
 
@@ -462,6 +470,13 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => { setFullName(user?.full_name ?? ""); }, [user]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    api.get<{ items: typeof secEvents }>("/api/v1/auth/security/events?limit=10")
+      .then((r) => setSecEvents(r.items))
+      .catch(() => undefined);
+  }, [isAdmin]);
 
   async function saveOrg(e: FormEvent) {
     e.preventDefault();
@@ -505,6 +520,44 @@ export default function SettingsPage() {
       setPasswordNote("Password changed. Use it on next sign-in.");
     } catch (err) {
       setPasswordNote(err instanceof Error ? err.message : "Change failed.");
+    }
+  }
+
+  async function enrollMfa() {
+    setMfaMsg(null);
+    try {
+      const r = await api.post<{ secret: string; otpauth_uri: string }>("/api/v1/auth/mfa/enroll");
+      setMfaEnroll(r);
+    } catch (err) {
+      setMfaMsg(err instanceof Error ? err.message : "Enrollment failed.");
+    }
+  }
+
+  async function confirmMfa() {
+    setMfaMsg(null);
+    try {
+      const r = await api.post<{ recovery_codes: string[] }>("/api/v1/auth/mfa/confirm", { code: mfaCode.trim() });
+      setRecoveryCodes(r.recovery_codes);
+      setMfaEnroll(null);
+      setMfaCode("");
+      setMfaMsg("Two-factor authentication enabled. Save your recovery codes somewhere safe.");
+      await refreshUser();
+    } catch (err) {
+      setMfaMsg(err instanceof Error ? err.message : "Confirmation failed.");
+    }
+  }
+
+  async function disableMfa() {
+    setMfaMsg(null);
+    try {
+      await api.post("/api/v1/auth/mfa/disable", { code: disableCode.trim(), password: disablePassword });
+      setDisableCode("");
+      setDisablePassword("");
+      setRecoveryCodes(null);
+      setMfaMsg("Two-factor authentication disabled.");
+      await refreshUser();
+    } catch (err) {
+      setMfaMsg(err instanceof Error ? err.message : "Could not disable MFA.");
     }
   }
 
@@ -592,6 +645,98 @@ export default function SettingsPage() {
                 {passwordNote && <p className="text-[12px] text-muted">{passwordNote}</p>}
               </div>
             </form>
+
+            {/* Two-factor authentication */}
+            <div className="mt-6 border-t border-line pt-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-[13px] font-semibold text-ink">Two-factor authentication</h3>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {user?.mfa_enabled
+                      ? "Enabled — an authenticator code is required at sign-in."
+                      : "Not enabled. Add an authenticator app for an extra sign-in step."}
+                  </p>
+                </div>
+                <span className={`chip ${user?.mfa_enabled ? "tone-ok" : "tone-neutral"}`}>
+                  {user?.mfa_enabled ? "On" : "Off"}
+                </span>
+              </div>
+              {mfaMsg && <p role="status" className="mt-3 text-[12px] text-muted">{mfaMsg}</p>}
+              {!user?.mfa_enabled && !mfaEnroll && (
+                <button type="button" onClick={enrollMfa} className="btn-secondary mt-3 h-9 text-[12px]">
+                  Enable MFA
+                </button>
+              )}
+              {mfaEnroll && (
+                <div className="mt-4 space-y-3">
+                  <p className="max-w-prose text-[12px] leading-5 text-muted">
+                    Add this secret (or the otpauth URI) to your authenticator app, then enter the 6-digit code to confirm:
+                  </p>
+                  <code className="block break-all rounded-md bg-interactive px-3 py-2 font-mono text-[11px] text-ink/90">{mfaEnroll.secret}</code>
+                  <code className="block break-all rounded-md bg-interactive px-3 py-2 font-mono text-[11px] text-muted">{mfaEnroll.otpauth_uri}</code>
+                  <div className="flex items-center gap-2">
+                    <input
+                      aria-label="Authenticator code"
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      className="input h-9 w-40"
+                      placeholder="123456"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                    />
+                    <button type="button" onClick={confirmMfa} className="btn-primary h-9 text-[12px]">Confirm &amp; enable</button>
+                  </div>
+                </div>
+              )}
+              {recoveryCodes && (
+                <div role="alert" className="mt-4 rounded-lg border border-[#d7a642]/30 bg-[#d7a642]/10 px-4 py-3">
+                  <p className="text-[12px] font-semibold text-[#e3c878]">Save these recovery codes now — each works once and they will not be shown again.</p>
+                  <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[12px] text-ink/90 sm:grid-cols-4">
+                    {recoveryCodes.map((c) => <li key={c}>{c}</li>)}
+                  </ul>
+                </div>
+              )}
+              {user?.mfa_enabled && (
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="disablePassword" className="label mb-1.5 block">Current password</label>
+                    <input id="disablePassword" type="password" value={disablePassword} onChange={(e) => setDisablePassword(e.target.value)} className="input h-9" autoComplete="current-password" />
+                  </div>
+                  <div>
+                    <label htmlFor="disableCode" className="label mb-1.5 block">Authenticator code</label>
+                    <input id="disableCode" value={disableCode} onChange={(e) => setDisableCode(e.target.value)} className="input h-9" placeholder="123456" inputMode="numeric" autoComplete="one-time-code" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <button type="button" onClick={disableMfa} className="btn-danger h-9 text-[12px]">Disable MFA</button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Security activity (admins/owners) */}
+            {isAdmin && (
+              <div className="mt-6 border-t border-line pt-5">
+                <h3 className="text-[13px] font-semibold text-ink">Security activity</h3>
+                <p className="mt-0.5 text-[11px] text-muted">Recent sign-in and account security events for your organization.</p>
+                {secEvents.length === 0 ? (
+                  <p className="mt-3 text-[12px] text-muted">No security events recorded yet.</p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-white/5">
+                    {secEvents.map((e) => (
+                      <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-[12px]">
+                        <span>
+                          <span className="font-medium text-ink/90">{e.event_type}</span>{" "}
+                          <span className="text-muted">· {e.outcome}</span>
+                        </span>
+                        <span className="tabular-nums text-muted">
+                          {e.created_at ? new Date(e.created_at).toLocaleString() : ""}{e.ip_address ? ` · ${e.ip_address}` : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </section>
             </div>
             <div className="space-y-5">
