@@ -373,3 +373,44 @@ TradeLoom combines deterministic UCP 600 / ISBP 821 compliance rules with govern
 TradeLoom is proprietary software. All source code, architecture designs, interactive simulators, and documentation contained in this repository are confidential and proprietary. Unauthorized copying, modification, distribution, public display, reverse engineering, or commercial use without prior written authorization from the copyright holder is strictly prohibited.
 
 Compliance verification logic references standards defined by the **International Chamber of Commerce (ICC) Uniform Customs and Practice for Documentary Credits (UCP 600)** and the **International Standard Banking Practice (ISBP 821)**.
+
+---
+
+## 🙏 Credits & Open-Source Acknowledgements
+
+TradeLoom is built on the following open-source projects and community tools. Each component remains under its own license (predominantly MIT / Apache-2.0 / BSD); this section is an attribution of gratitude, not a license transfer — TradeLoom itself remains proprietary as stated above.
+
+**Backend & API**
+- [FastAPI](https://fastapi.tiangolo.com) & [Uvicorn](https://www.uvicorn.org) — API framework and ASGI server
+- [Pydantic](https://docs.pydantic.dev) (+ pydantic-settings, email-validator) — data validation and settings
+- [SQLAlchemy](https://www.sqlalchemy.org) & [Alembic](https://alembic.sqlalchemy.org) — ORM and database migrations
+- [PostgreSQL](https://www.postgresql.org) (via psycopg2) in production; SQLite for local development
+
+**Documents, OCR & Reports**
+- [PyMuPDF](https://pymupdf.readthedocs.io) — PDF parsing and inspection
+- [RapidOCR](https://github.com/RapidAI/RapidOCR) (ONNX Runtime) & [OpenCV](https://opencv.org) — OCR and image preprocessing
+- [RapidFuzz](https://github.com/maxbachmann/RapidFuzz) — fuzzy text matching for the regulatory knowledge base
+- [ReportLab](https://www.reportlab.com) — PDF audit certificate generation
+
+**AI, Workflows & MCP**
+- [Model Context Protocol Python SDK](https://modelcontextprotocol.io) (official MCP SDK) — remote MCP server (`/mcp/`)
+- [Pydantic AI](https://ai.pydantic.dev) — evidence-grounded discrepancy investigation agent
+- [Temporal](https://temporal.io) Python SDK — durable 10-stage audit workflows (optional)
+
+**Security & Auth**
+- [PyJWT](https://pyjwt.readthedocs.io), [cryptography](https://cryptography.io), [argon2-cffi](https://argon2-cffi.readthedocs.io), [pyotp](https://pyauth.github.io/pyotp/) — tokens, encryption, Argon2id password hashing, TOTP MFA
+- [httpx](https://www.python-httpx.org) — HTTP client for webhooks, Resend, and model providers
+
+**Frontend**
+- [Next.js](https://nextjs.org) & [React](https://react.dev) — web application
+- [Recharts](https://recharts.org) — dashboard charts and drill-downs
+- [Tailwind CSS](https://tailwindcss.com), [TypeScript](https://www.typescriptlang.org), PostCSS/Autoprefixer — styling and tooling
+
+**Tooling & Infrastructure**
+- [Docker](https://www.docker.com), [pytest](https://pytest.org), [Ruff](https://github.com/astral-sh/ruff), [Bandit](https://bandit.readthedocs.io), pip-audit, Gitleaks — testing, linting, and security scanning in CI
+- [n8n](https://n8n.io) (optional webhook automation) and [Resend](https://resend.com) (optional email delivery, alongside SMTP)
+
+**Standards**
+- **ICC UCP 600** and **ISBP 821** — the documentary-credit examination standards the deterministic rule engine implements (see License above).
+
+Thank you to every maintainer and contributor of the projects above — TradeLoom stands on their work.
