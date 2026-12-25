@@ -274,6 +274,35 @@ def list_all_notifications(
     }
 
 
+@router.post("/notifications/{notification_id}/read")
+def mark_notification_read(
+    notification_id: str,
+    x_organization_id: Optional[str] = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Mark an in-app notification as read (pending -> acknowledged). Idempotent."""
+    membership = get_user_org_membership(user, db, org_id=x_organization_id)
+    log = (
+        db.query(NotificationLog)
+        .filter(
+            NotificationLog.id == notification_id,
+            NotificationLog.organization_id == membership.organization_id,
+        )
+        .first()
+    )
+    if not log:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Notification not found.")
+    if log.channel == "in_app" and log.status == "pending":
+        from datetime import datetime, timezone
+
+        log.status = "acknowledged"
+        log.acknowledged_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(log)
+    return _serialize_notification(log)
+
+
 class TestWebhookRequest(BaseModel):
     audit_id: Optional[str] = None
 

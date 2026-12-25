@@ -12,6 +12,7 @@ import hmac
 import json
 import logging
 import time
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -19,7 +20,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from ...config import get_settings
-from ...models import Audit, Finding, NotificationLog, NotificationPreference
+from ...models import Audit, Document, Finding, NotificationLog, NotificationPreference
 from .email_provider import (
     get_email_provider,
     render_domain_event_email,
@@ -112,6 +113,27 @@ def verify_hmac_signature(
     return hmac.compare_digest(actual_sig, expected_sig) or hmac.compare_digest(fallback_sig, expected_sig)
 
 
+def _audit_documents(db: Session, audit_id: Optional[str]) -> list[dict[str, Any]]:
+    """Examined-document list (filenames/types only, never extracted text)."""
+    if not audit_id:
+        return []
+    docs = (
+        db.query(Document)
+        .filter(Document.audit_id == audit_id)
+        .order_by(Document.created_at.asc())
+        .all()
+    )
+    return [
+        {
+            "filename": d.original_filename or "",
+            "document_type": d.document_type or "",
+            "page_count": d.page_count or 0,
+            "status": d.status or "",
+        }
+        for d in docs
+    ]
+
+
 def build_safe_notification_payload(
     audit: Audit,
     event_type: str,
@@ -119,8 +141,9 @@ def build_safe_notification_payload(
     error_message: Optional[str] = None,
     event_id: Optional[str] = None,
     correlation_id: str = "",
+    documents: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
-    """Construct sanitized, versioned notification payload with zero document text or financial line amounts."""
+    """Construct sanitized, versioned notification payload (no raw document text)."""
     now_iso = datetime.now(timezone.utc).isoformat()
     resolved_event_id = event_id or f"evt_{audit.id[:8]}_{int(datetime.now(timezone.utc).timestamp())}"
     domain_evt = build_domain_event(
@@ -131,6 +154,7 @@ def build_safe_notification_payload(
         findings=findings,
         error_message=error_message,
         correlation_id=correlation_id,
+        documents=documents,
     )
     meta = domain_evt.metadata
     payload: dict[str, Any] = {
@@ -144,6 +168,10 @@ def build_safe_notification_payload(
         "audit_id": domain_evt.audit_id,
         "audit": meta.get("audit", {}),
         "summary": meta.get("summary", {}),
+        "documents": meta.get("documents", []),
+        # NOTE: discrepancy_details (expected/actual amounts) deliberately
+        # omitted from webhook payloads — detailed amounts go only to
+        # authorized email/in-app recipients, never external automations.
         "metadata": {
             "dashboard_url": meta.get("dashboard_url"),
             "report_url": meta.get("report_url"),
@@ -233,6 +261,7 @@ def send_n8n_notification(
         error_message=error_message,
         event_id=event_id,
         correlation_id=correlation_id,
+        documents=_audit_documents(db, audit.id),
     )
 
     url = settings.N8N_WEBHOOK_URL.strip()
@@ -348,6 +377,7 @@ def send_email_notification(
         findings=findings,
         error_message=error_message,
         correlation_id=correlation_id,
+        documents=_audit_documents(db, audit.id) if audit else [],
     )
     subject, text_body, html_body = render_domain_event_email(domain_evt)
     provider = get_email_provider()
@@ -389,6 +419,66 @@ def send_email_notification(
     return log_entry
 
 
+def _record_in_app_notification(
+    db: Session,
+    organization_id: str,
+    event_type: str,
+    *,
+    audit: Optional[Audit] = None,
+    error_message: Optional[str] = None,
+    correlation_id: str = "",
+) -> NotificationLog:
+    """Persist an in-app notification (status pending until marked read).
+
+    This is what the bell badge (`GET /notifications?status=pending`) and the
+    Notifications page read — email/webhook logs transition straight to
+    delivered/skipped, so without this channel in-app counts stayed at zero.
+    """
+    findings = db.query(Finding).filter(Finding.audit_id == audit.id).all() if audit else []
+    if audit:
+        event_id = f"inapp_{audit.id}_{event_type}_{audit.status}_{len(findings)}"
+    else:
+        event_id = f"inapp_{organization_id}_{event_type}_{uuid.uuid4().hex[:12]}"
+    existing = (
+        db.query(NotificationLog)
+        .filter(
+            NotificationLog.organization_id == organization_id,
+            NotificationLog.event_id == event_id,
+            NotificationLog.channel == "in_app",
+        )
+        .first()
+    )
+    if existing:
+        return existing
+    domain_evt = build_domain_event(
+        event_id=event_id,
+        event_type=event_type,
+        organization_id=organization_id,
+        audit=audit,
+        findings=findings,
+        error_message=error_message,
+        correlation_id=correlation_id,
+        documents=_audit_documents(db, audit.id) if audit else [],
+    )
+    log_entry = NotificationLog(
+        organization_id=organization_id,
+        audit_id=audit.id if audit else None,
+        event_id=event_id,
+        event_type=event_type,
+        schema_version=DOMAIN_EVENT_SCHEMA_VERSION,
+        channel="in_app",
+        correlation_id=correlation_id,
+        recipient="",
+        endpoint_url="in-app://notifications",
+        payload=domain_evt.model_dump(),
+        attempts=0,
+        status="pending",
+    )
+    db.add(log_entry)
+    db.commit()
+    return log_entry
+
+
 def dispatch_notification_event(
     db: Session,
     organization_id: str,
@@ -402,9 +492,16 @@ def dispatch_notification_event(
     """Evaluate preferences and dispatch notifications across enabled webhook and email channels."""
     pref = get_effective_preferences(db, organization_id)
     findings = db.query(Finding).filter(Finding.audit_id == audit.id).all() if audit else []
-    send_email, send_webhook, _ = should_deliver_event(pref, event_type, findings)
+    send_email, send_webhook, skip_reason = should_deliver_event(pref, event_type, findings)
 
     logs: list[NotificationLog] = []
+    if not skip_reason:
+        logs.append(
+            _record_in_app_notification(
+                db, organization_id, event_type,
+                audit=audit, error_message=error_message, correlation_id=correlation_id,
+            )
+        )
     if send_webhook and audit is not None:
         logs.append(
             send_n8n_notification(
@@ -483,7 +580,7 @@ def trigger_appropriate_n8n_notifications(
             logs.extend(dispatch_notification_event(db, org_id, EVENT_FINDING_CRITICAL, audit=audit, client=client))
 
     if audit.status == "review_required" or open_findings > 0:
-        logs.append(send_n8n_notification(db, org_id, audit.id, EVENT_REVIEW_REQUIRED, client=client))
+        logs.extend(dispatch_notification_event(db, org_id, EVENT_REVIEW_REQUIRED, audit=audit, client=client))
     elif audit.status == "completed":
         logs.append(send_n8n_notification(db, org_id, audit.id, EVENT_VERIFICATION_COMPLETED, client=client))
         if get_email_provider().is_configured():

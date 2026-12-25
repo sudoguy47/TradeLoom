@@ -317,7 +317,7 @@ def decide_correction(
     if action in ("approve", "apply"):
         try:
             dispatch_notification_event(db, audit.organization_id, EVENT_CORRECTION_APPROVED, audit=audit)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001  # nosec B110
             pass
     return _serialize_correction(correction)
 

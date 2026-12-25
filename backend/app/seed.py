@@ -22,7 +22,7 @@ from .services.storage import save_document, sha256_bytes
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger("tradeloom.seed")
 
-DEMO_PASSWORD = "Demo@1234"
+DEMO_PASSWORD = "Demo@1234"  # nosec B105
 
 
 def ensure_user(db, email, full_name, org, role):

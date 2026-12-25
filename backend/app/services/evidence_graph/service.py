@@ -35,7 +35,7 @@ def _slug(value: str) -> str:
     clean = re.sub(r"[^a-z0-9]+", "-", (value or "").strip().lower()).strip("-")
     if clean:
         return clean[:80]
-    return hashlib.sha1((value or "ref").encode("utf-8")).hexdigest()[:12]  # noqa: S324
+    return hashlib.sha256((value or "ref").encode("utf-8")).hexdigest()[:12]
 
 
 class _GraphAccumulator:

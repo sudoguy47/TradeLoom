@@ -405,7 +405,7 @@ def run_comparisons(db, audit_id: str) -> dict:
     db.query(RuleEvaluation).filter(RuleEvaluation.audit_id == audit_id).delete()
     db.query(Finding).filter(Finding.audit_id == audit_id).delete()
 
-    counts = {"pass": 0, "potential_discrepancy": 0, "review_required": 0,
+    counts = {"pass": 0, "potential_discrepancy": 0, "review_required": 0,  # nosec B105
               "not_applicable": 0, "insufficient_evidence": 0, "findings": 0}
 
     for check in iter_checks():

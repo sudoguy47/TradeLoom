@@ -25,6 +25,13 @@ class MCPToolPolicy:
     rate_limit_window_seconds: int = 60
     requires_human_approval: bool = False
     is_state_changing: bool = False
+    # READ | WRITE | DESTRUCTIVE | SENSITIVE (see docs/MCP_INTEGRATION.md §5).
+    # WRITE/DESTRUCTIVE/SENSITIVE-write tools require the PAT `write` scope.
+    classification: str = "READ"
+
+    def __post_init__(self):
+        if self.classification == "READ" and (self.is_state_changing or self.requires_human_approval):
+            object.__setattr__(self, "classification", "WRITE")
 
 
 MCP_PERMISSION_POLICY: Dict[str, MCPToolPolicy] = {
@@ -68,6 +75,41 @@ MCP_PERMISSION_POLICY: Dict[str, MCPToolPolicy] = {
     ),
     # Admin / external integration actions
     "configure_integrations": MCPToolPolicy("configure_integrations", "external", "admin", 20, 60, is_state_changing=True),
+    # Remote operations tools (operations_tools.py; classifications per docs §5)
+    "list_audits": MCPToolPolicy("list_audits", "read", "viewer", 120, 60),
+    "list_transactions": MCPToolPolicy("list_transactions", "read", "viewer", 120, 60),
+    "get_audit": MCPToolPolicy("get_audit", "read", "viewer", 120, 60),
+    "get_transaction": MCPToolPolicy("get_transaction", "read", "viewer", 120, 60),
+    "run_audit": MCPToolPolicy("run_audit", "action", "auditor", 20, 60, is_state_changing=True),
+    "create_audit": MCPToolPolicy("create_audit", "action", "auditor", 30, 60, is_state_changing=True),
+    "update_audit": MCPToolPolicy(
+        "update_audit", "action", "commercial_manager", 30, 60, is_state_changing=True, classification="WRITE"
+    ),
+    "delete_audit": MCPToolPolicy(
+        "delete_audit", "action", "admin", 10, 60,
+        requires_human_approval=True, is_state_changing=True, classification="DESTRUCTIVE",
+    ),
+    "list_documents": MCPToolPolicy("list_documents", "read", "viewer", 120, 60),
+    "get_document": MCPToolPolicy("get_document", "read", "viewer", 120, 60),
+    "extract_document_fields": MCPToolPolicy("extract_document_fields", "read", "viewer", 60, 60, classification="SENSITIVE"),
+    "process_document": MCPToolPolicy("process_document", "action", "auditor", 15, 60, is_state_changing=True),
+    "upload_document": MCPToolPolicy("upload_document", "action", "auditor", 15, 60, is_state_changing=True),
+    "list_discrepancies": MCPToolPolicy("list_discrepancies", "read", "viewer", 120, 60),
+    "get_discrepancy_evidence": MCPToolPolicy("get_discrepancy_evidence", "read", "viewer", 120, 60, classification="SENSITIVE"),
+    "suggest_resolution": MCPToolPolicy("suggest_resolution", "action", "auditor", 30, 60, is_state_changing=True),
+    "update_discrepancy_status": MCPToolPolicy(
+        "update_discrepancy_status", "action", "auditor", 30, 60,
+        requires_human_approval=True, is_state_changing=True, classification="SENSITIVE",
+    ),
+    "get_audit_report": MCPToolPolicy("get_audit_report", "read", "viewer", 60, 60),
+    "rewrite_audit_report": MCPToolPolicy("rewrite_audit_report", "action", "auditor", 20, 60, is_state_changing=True),
+    "render_audit_report": MCPToolPolicy("render_audit_report", "action", "auditor", 20, 60, is_state_changing=True),
+    "get_compliance_summary": MCPToolPolicy("get_compliance_summary", "read", "viewer", 60, 60),
+    "export_audit_report": MCPToolPolicy("export_audit_report", "read", "viewer", 60, 60, classification="SENSITIVE"),
+    "get_security_events": MCPToolPolicy("get_security_events", "read", "viewer", 60, 60, classification="SENSITIVE"),
+    "get_login_history": MCPToolPolicy("get_login_history", "read", "viewer", 60, 60, classification="SENSITIVE"),
+    "get_activity_logs": MCPToolPolicy("get_activity_logs", "read", "viewer", 60, 60, classification="SENSITIVE"),
+    "get_user_permissions": MCPToolPolicy("get_user_permissions", "read", "viewer", 120, 60),
 }
 
 
@@ -105,14 +147,54 @@ def enforce_mcp_policy(
             f"Insufficient role '{membership.role}' for '{tool_name}'. Required: {policy.min_role}."
         )
     try:
-        rate_limit(
-            f"mcp:{membership.organization_id}:{user_id}:{tool_name}",
-            policy.rate_limit_calls,
-            policy.rate_limit_window_seconds,
-        )
+        from ..config import get_settings
+
+        if (get_settings().RATE_LIMIT_BACKEND or "memory").lower() == "db":
+            _db_rate_limit(membership.organization_id, user_id, tool_name, policy)
+        else:
+            rate_limit(
+                f"mcp:{membership.organization_id}:{user_id}:{tool_name}",
+                policy.rate_limit_calls,
+                policy.rate_limit_window_seconds,
+            )
+    except MCPAuthorizationError:
+        raise
     except Exception as exc:
         raise MCPAuthorizationError("Rate limit exceeded for MCP tool invocation.") from exc
     return policy
+
+
+def _db_rate_limit(organization_id: str, user_id: str, tool_name: str, policy: MCPToolPolicy) -> None:
+    """Shared (multi-instance) limiter backed by mcp_tool_audit_logs.
+
+    Every MCP invocation persists an audit row, so counting rows for
+    (org, user, tool) inside the window bounds the steady-state rate across
+    instances sharing the database. Known limitation: calls that are in
+    flight concurrently can both pass before either is logged (burst race),
+    and calls whose execution crashed before logging are not counted.
+    Use only when horizontal scaling requires shared state.
+    """
+    from datetime import timedelta
+
+    # Naive UTC: matches SQLite DATETIME storage; on PostgreSQL the parameter is
+    # interpreted in the session timezone (deployed UTC). Documented approximation.
+    window_start = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=policy.rate_limit_window_seconds)
+    db = SessionLocal()
+    try:
+        count = (
+            db.query(MCPToolAuditLog)
+            .filter(
+                MCPToolAuditLog.organization_id == organization_id,
+                MCPToolAuditLog.user_id == user_id,
+                MCPToolAuditLog.tool_name == tool_name,
+                MCPToolAuditLog.created_at >= window_start,
+            )
+            .count()
+        )
+    finally:
+        db.close()
+    if count >= policy.rate_limit_calls:
+        raise MCPAuthorizationError("Rate limit exceeded for MCP tool invocation.")
 
 
 def compute_audit_revision_signature(db: Session, audit: Audit) -> str:

@@ -49,7 +49,7 @@ async def get_audit_status_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_audit_status")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_audit_status", membership, user_id)
@@ -123,7 +123,7 @@ async def get_document_metadata_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_document_metadata")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_document_metadata", membership, user_id)
@@ -218,7 +218,7 @@ async def get_risk_summary_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_risk_summary")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_risk_summary", membership, user_id)
@@ -260,7 +260,7 @@ async def compare_audits_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="compare_audits")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("compare_audits", membership, user_id)
@@ -317,7 +317,7 @@ async def start_document_audit_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="start_document_audit")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("start_document_audit", membership, user_id)
@@ -406,7 +406,7 @@ async def generate_audit_report_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="generate_audit_report")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("generate_audit_report", membership, user_id)
@@ -489,7 +489,7 @@ async def create_audit_revision_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="create_audit_revision")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("create_audit_revision", membership, user_id)
@@ -573,7 +573,7 @@ async def get_verification_report_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_verification_report")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_verification_report", membership, user_id)

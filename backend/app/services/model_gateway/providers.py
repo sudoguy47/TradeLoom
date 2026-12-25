@@ -26,7 +26,7 @@ _COST_TABLE_PER_1K: Dict[str, tuple[float, float]] = {
 }
 
 
-def redact_secrets(text: str, secret: str = "") -> str:
+def redact_secrets(text: str, secret: str = "") -> str:  # nosec B107
     cleaned = text or ""
     if secret and len(secret) >= 4:
         cleaned = cleaned.replace(secret, "***REDACTED***")

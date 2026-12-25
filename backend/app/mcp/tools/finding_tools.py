@@ -105,7 +105,7 @@ async def get_audit_findings_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_audit_findings")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_audit_findings", membership, user_id)
@@ -167,7 +167,7 @@ async def get_finding_details_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_finding_details")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_finding_details", membership, user_id)
@@ -227,7 +227,7 @@ async def get_investigation_history_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_investigation_history")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_investigation_history", membership, user_id)
@@ -272,7 +272,7 @@ async def investigate_finding_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="investigate_finding")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("investigate_finding", membership, user_id)
@@ -344,7 +344,7 @@ async def investigate_multiple_findings_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="investigate_multiple_findings")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("investigate_multiple_findings", membership, user_id)
@@ -425,7 +425,7 @@ async def draft_correction_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="draft_correction")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("draft_correction", membership, user_id)
@@ -532,7 +532,7 @@ async def validate_correction_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="validate_correction")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("validate_correction", membership, user_id)
@@ -601,7 +601,7 @@ async def request_human_approval_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="request_human_approval")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("request_human_approval", membership, user_id)
@@ -737,7 +737,7 @@ async def trigger_approved_notification_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="trigger_approved_notification")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("trigger_approved_notification", membership, user_id)

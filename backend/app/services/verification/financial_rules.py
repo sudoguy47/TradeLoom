@@ -81,7 +81,7 @@ def check_invoice_amount_vs_lc(ctx: ComparisonContext) -> CheckOutcome:
     if inv_amt < 0:
         return CheckOutcome(
             RESULT_REVIEW,
-            expected=f">= 0",
+            expected=">= 0",
             actual=f"{inv_amt:,.2f}",
             difference="Invoice total is negative — verify sign/extraction before comparing to the LC amount.",
             suggested_action="Confirm the invoice total on the source document; a presentation invoice total should not be negative.",

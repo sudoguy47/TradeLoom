@@ -504,7 +504,7 @@ def record_waiting_for_approval_activity(
         db.commit()
         try:
             dispatch_notification_event(db, organization_id, EVENT_APPROVAL_REQUESTED, audit=audit)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001  # nosec B110
             pass
         return {"approval_id": approval.id}
     finally:
@@ -746,7 +746,7 @@ def mark_workflow_failed_activity(
                     audit=audit,
                     error_message=error_message,
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001  # nosec B110
                 pass
         return {"status": wf_status, "error": error_message[:300]}
     finally:

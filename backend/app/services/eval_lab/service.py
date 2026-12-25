@@ -75,7 +75,7 @@ def seed_default_eval_dataset(db: Session, org_id: str, user: User) -> EvalDatas
                         "is_adversarial": False,
                     }
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001  # nosec B112
                 continue
 
     # Always include deterministic core + adversarial test cases

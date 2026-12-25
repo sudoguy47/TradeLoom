@@ -1,5 +1,13 @@
 # TradeLoom — Model Context Protocol (MCP) Server
 
+> **Remote/production MCP:** see [`MCP_INTEGRATION.md`](MCP_INTEGRATION.md) for
+> the current authentication model (MCP personal access tokens), the full tool
+> inventory with READ/WRITE/DESTRUCTIVE classifications, HTTP-edge auth,
+> prompts, deployment, and limitations. Sections below describe the original
+> tool set and remain valid for those tools; where they conflict (e.g. token
+> passing, tool counts), `MCP_INTEGRATION.md` wins. Production endpoint:
+> `https://tradeloom-ykeh.onrender.com/mcp/`.
+
 The **TradeLoom MCP Server** exposes TradeLoom's deterministic trade finance document intelligence, discrepancy investigation, and regulatory knowledge base to external AI assistants and agentic clients (such as Claude Desktop, Cursor IDE, Windsurf, and custom autonomous agents).
 
 Implemented using the official Python MCP SDK (`mcp` v2.3.0) and supporting the **MCP 2024-11-05 specification**, it provides high-performance Streamable HTTP, Server-Sent Events (SSE), and stdio transports mounted directly on the TradeLoom FastAPI backend.

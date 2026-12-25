@@ -4,8 +4,8 @@ from fastapi.testclient import TestClient
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import Audit, User
-from app.security import create_access_token
+from app.models import Audit, MCPAccessToken, OrganizationMember, User
+from app.security import generate_mcp_token
 
 
 @pytest.fixture(scope="module")
@@ -16,10 +16,19 @@ def test_client():
 
 @pytest.fixture
 def auth_token():
+    """Remote HTTP MCP requires a dedicated MCP PAT (dashboard JWTs are refused
+    over HTTP by default — see MCP_ALLOW_DASHBOARD_JWT_OVER_HTTP)."""
     db = SessionLocal()
     try:
         user = db.query(User).filter(User.email == "demo@tradeloom.app").first()
-        return create_access_token(user.id)
+        membership = db.query(OrganizationMember).filter(OrganizationMember.user_id == user.id).first()
+        raw, prefix, token_hash = generate_mcp_token()
+        db.add(MCPAccessToken(
+            user_id=user.id, organization_id=membership.organization_id, name="transport-test",
+            token_hash=token_hash, token_prefix=prefix, scopes=["read", "write"],
+        ))
+        db.commit()
+        return raw
     finally:
         db.close()
 

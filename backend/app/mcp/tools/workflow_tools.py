@@ -89,7 +89,7 @@ async def start_audit_workflow_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="start_audit_workflow")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("start_audit_workflow", membership, user_id)
@@ -202,7 +202,7 @@ async def get_workflow_status_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_workflow_status")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_workflow_status", membership, user_id)
@@ -278,7 +278,7 @@ async def get_workflow_history_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_workflow_history")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_workflow_history", membership, user_id)
@@ -350,7 +350,7 @@ async def retry_failed_stage_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="retry_failed_stage")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("retry_failed_stage", membership, user_id)
@@ -449,7 +449,7 @@ async def cancel_eligible_workflow_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="cancel_eligible_workflow")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("cancel_eligible_workflow", membership, user_id)
@@ -549,7 +549,7 @@ async def get_pending_approvals_impl(
     headers = safe_extract_headers(ctx)
     corr_id = extract_correlation_id(headers)
     try:
-        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers)
+        user, membership = resolve_mcp_auth(db, auth_token=auth_token, ctx_headers=headers, tool_name="get_pending_approvals")
         user_id = user.id
         org_id = membership.organization_id
         enforce_mcp_policy("get_pending_approvals", membership, user_id)

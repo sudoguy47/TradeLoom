@@ -23,6 +23,7 @@ from .routers import (
     evidence_graph,
     findings,
     mcp_integrations,
+    mcp_tokens,
     notifications,
     org,
     rag,
@@ -49,6 +50,39 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Baseline browser hardening headers on every response.
+
+    CSP is scoped to /api/* (JSON) so the Swagger UI at /docs keeps working;
+    HSTS is only emitted when the request actually arrived over HTTPS
+    (directly or via a trusted forwarded-proto header); auth responses are
+    never cached.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        headers = response.headers
+        headers["X-Content-Type-Options"] = "nosniff"
+        headers["X-Frame-Options"] = "DENY"
+        headers["Referrer-Policy"] = "no-referrer"
+        headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if request.url.path.startswith("/api/"):
+            headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+            if request.url.path.startswith("/api/v1/auth/"):
+                headers["Cache-Control"] = "no-store"
+            if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
+                headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
+
+
+def _should_auto_seed() -> bool:
+    """Demo seeding must never create the publicly-known demo owner account
+    on a production/staging database. Explicit `python -m app.seed` remains
+    available for deliberate local setup."""
+    env = (get_settings().ENVIRONMENT or "").strip().lower()
+    return env in {"development", "local", "test"}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     runtime_settings = get_settings()
@@ -57,11 +91,11 @@ async def lifespan(app: FastAPI):
     os.makedirs(runtime_settings.STORAGE_DIR, exist_ok=True)
     os.makedirs(runtime_settings.REPORTS_DIR, exist_ok=True)
 
-    # Auto-seed demo data if database is fresh and empty
+    # Auto-seed demo data if database is fresh and empty (dev environments only)
     db = SessionLocal()
     try:
         from .models import User
-        if not db.query(User).filter(User.email == "demo@tradeloom.app").first():
+        if _should_auto_seed() and not db.query(User).filter(User.email == "demo@tradeloom.app").first():
             logger.info("Lifespan: Demo user missing, seeding demo data...")
             try:
                 from .seed import main as seed_main
@@ -110,11 +144,12 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Organization-Id", "X-Correlation-ID", "X-Request-ID", "X-Tradeloom-Key"],
     expose_headers=["X-Correlation-ID"],
 )
 app.add_middleware(CorrelationIdMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 
 
 @app.get("/api/v1/health")
@@ -146,6 +181,7 @@ for router in (
     eval_lab.router,
     evidence_graph.router,
     mcp_integrations.router,
+    mcp_tokens.router,
     replay.router,
     workflows.router,
 ):

@@ -57,7 +57,9 @@ def save_document(org_id: str, audit_id: str, doc_id: str, filename: str, data: 
 def resolve_owned_path(path: str) -> Path:
     p = Path(path).resolve()
     base = Path(settings.STORAGE_DIR).resolve()
-    if not str(p).startswith(str(base)):
+    # is_relative_to (not str.startswith): a sibling like "<base>-evil/x"
+    # must not pass the prefix check.
+    if not p.is_relative_to(base):
         raise ValueError("Invalid file path")
     return p
 

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from ...models import Document, ExtractedField
 from ..normalization import parse_amount, parse_quantity
 
-RESULT_PASS = "pass"
+RESULT_PASS = "pass"  # nosec B105
 RESULT_DISCREPANCY = "potential_discrepancy"
 RESULT_REVIEW = "review_required"
 RESULT_NA = "not_applicable"

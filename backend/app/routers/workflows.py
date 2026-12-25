@@ -175,7 +175,7 @@ async def cancel_audit_workflow(
             handle = client.get_workflow_handle(f"tradeloom-audit-{audit.id}")
             await handle.signal(DocumentProcessingWorkflow.cancel_with_reason, args=[reason])
             await handle.cancel()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001  # nosec B110
             pass
 
     now = datetime.now(timezone.utc)

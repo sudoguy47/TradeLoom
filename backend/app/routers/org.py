@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import ROLE_RANK, get_current_user, get_user_org_membership
-from ..models import Organization, OrganizationMember, User
-from ..security import hash_password
+from ..models import AuthToken, Organization, OrganizationMember, SecurityEvent, User, utcnow
+from ..security import hash_password, validate_password_strength
 from ..services.audit_service import log_event
 
 router = APIRouter(prefix="/api/v1", tags=["org"])
@@ -212,9 +212,36 @@ class PasswordPatch(BaseModel):
 
 @router.post("/me/password")
 def change_password(payload: PasswordPatch, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    from ..security import hash_password, verify_password
+    from ..security import verify_password
+
     if not verify_password(payload.current_password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect.")
+    msg = validate_password_strength(payload.new_password)
+    if msg:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, msg)
     user.password_hash = hash_password(payload.new_password)
+    # Invalidate every outstanding token (access via token_version,
+    # refresh via row revocation) — the caller must sign in again.
+    user.token_version = (user.token_version or 0) + 1
+    db.query(AuthToken).filter(
+        AuthToken.user_id == user.id,
+        AuthToken.token_type == "refresh",  # nosec B105
+        AuthToken.used_at.is_(None),
+    ).update({"used_at": utcnow()}, synchronize_session=False)
+    membership = (
+        db.query(OrganizationMember)
+        .filter(OrganizationMember.user_id == user.id)
+        .order_by(OrganizationMember.created_at.asc())
+        .first()
+    )
+    db.add(
+        SecurityEvent(
+            user_id=user.id,
+            organization_id=membership.organization_id if membership else None,
+            event_type="password_changed",
+            outcome="success",
+            event_metadata={},
+        )
+    )
     db.commit()
     return {"ok": True}

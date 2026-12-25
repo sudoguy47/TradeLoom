@@ -1,0 +1,50 @@
+# TradeLoom backend — Render Blueprint (optional; use if creating the service
+# via Blueprint, otherwise mirror these settings in the Dashboard).
+# Verified against Render docs 2026-12-25:
+# - Filesystem is ephemeral without a Persistent Disk; uploads/reports live
+#   under STORAGE_DIR and would be LOST on redeploy/restart without the disk.
+# - A Persistent Disk attaches to a SINGLE instance only (no autoscaling).
+# - RENDER=true and RENDER_EXTERNAL_HOSTNAME are provided by Render itself.
+services:
+  - type: web
+    name: tradeloom
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/mcp/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: STORAGE_DIR
+        value: /app/storage
+      - key: REPORTS_DIR
+        value: /app/storage/reports
+      - key: STORAGE_IS_PERSISTENT
+        value: "true"
+      - key: MCP_PUBLIC_URL
+        value: https://tradeloom-ykeh.onrender.com
+      - key: MCP_ALLOWED_HOSTS
+        value: tradeloom-ykeh.onrender.com,localhost,127.0.0.1
+      - key: MCP_ALLOWED_ORIGINS
+        value: https://trade-loom-k3h3.vercel.app,http://localhost:3000
+      - key: MCP_REQUIRE_HTTP_AUTH
+        value: "true"
+      - key: MCP_ALLOW_DASHBOARD_JWT_OVER_HTTP
+        value: "false"
+      - key: MCP_MAX_REQUEST_BODY_MB
+        value: "16"
+      - key: MCP_UPLOAD_MAX_MB
+        value: "10"
+      - key: RATE_LIMIT_BACKEND
+        value: memory
+      # Secrets — set in the Render Dashboard, never commit values.
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+    disk:
+      name: tradeloom-storage
+      mountPath: /app/storage
+      sizeGB: 10

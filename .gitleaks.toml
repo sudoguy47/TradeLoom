@@ -1,0 +1,14 @@
+title = "TradeLoom gitleaks allowlist"
+
+# Synthetic test credentials and eval-lab seed identifiers are not secrets.
+# Everything else uses the default gitleaks ruleset.
+[allowlist]
+description = "Synthetic fixtures only: test passwords and eval seed case ids"
+paths = [
+  '''backend/tests/.*''',
+  '''frontend/tests/.*''',
+]
+regexes = [
+  '''adv_hallucinated_ucp_art.*''',
+  '''std_insurance_110pct.*''',
+]

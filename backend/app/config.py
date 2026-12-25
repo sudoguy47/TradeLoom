@@ -5,8 +5,8 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
-DEFAULT_SECRET_KEY = "dev-secret-change-me-in-production-0123456789abcdef"
-DEFAULT_N8N_WEBHOOK_SECRET = "tradeloom-n8n-webhook-secret-change-me"
+DEFAULT_SECRET_KEY = "dev-secret-change-me-in-production-0123456789abcdef"  # nosec B105
+DEFAULT_N8N_WEBHOOK_SECRET = "tradeloom-n8n-webhook-secret-change-me"  # nosec B105
 
 
 class Settings(BaseSettings):
@@ -72,11 +72,34 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
     SMTP_USE_SSL: bool = False
     SMTP_TIMEOUT: float = 10.0
+    # Resend HTTP API provider (EMAIL_PROVIDER=resend): one API key, no SMTP auth.
+    RESEND_API_KEY: str = ""
+    RESEND_FROM: str = "onboarding@resend.dev"
+
+    # Only trust X-Forwarded-For when a known reverse proxy strips client values.
+    TRUST_PROXY_HEADERS: bool = False
 
     # MCP Transport Security
     MCP_ENABLE_DNS_REBINDING_PROTECTION: bool = False
     MCP_ALLOWED_HOSTS: str = "localhost,127.0.0.1,testserver"
     MCP_ALLOWED_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+    # Remote MCP: public base URL (for WWW-Authenticate/metadata), HTTP-edge auth,
+    # request-body cap, and decoded upload cap for the upload_document tool.
+    MCP_PUBLIC_URL: str = ""
+    MCP_REQUIRE_HTTP_AUTH: bool = True
+    # Dashboard JWTs imply read+write and must NOT be the remote MCP credential:
+    # over HTTP only dedicated MCP PATs are accepted unless this is explicitly
+    # enabled (local development only). JWTs remain valid for REST + local/stdio.
+    MCP_ALLOW_DASHBOARD_JWT_OVER_HTTP: bool = False
+    MCP_MAX_REQUEST_BODY_MB: int = 16
+    MCP_UPLOAD_MAX_MB: int = 10
+    # Operator attestation that STORAGE_DIR/REPORTS_DIR sit on durable storage
+    # (e.g. a Render Persistent Disk mounted at /app/storage). Production on
+    # Render refuses to boot without it — the default FS is ephemeral.
+    STORAGE_IS_PERSISTENT: bool = False
+    # MCP rate-limit backend: "memory" (per-process, default) or "db"
+    # (shared via mcp_tool_audit_logs; for multi-instance deployments).
+    RATE_LIMIT_BACKEND: str = "memory"
 
     @property
     def is_production(self) -> bool:
@@ -96,6 +119,18 @@ class Settings(BaseSettings):
         ):
             raise RuntimeError(
                 "Insecure N8N_WEBHOOK_SECRET for production/staging environment with N8N_WEBHOOK_URL enabled."
+            )
+        # Render's filesystem is ephemeral unless a Persistent Disk is mounted:
+        # uploaded documents and generated reports would be silently lost on
+        # the next deploy/restart. Require an explicit operator attestation.
+        import os
+
+        if os.environ.get("RENDER", "").lower() == "true" and not self.STORAGE_IS_PERSISTENT:
+            raise RuntimeError(
+                "Refusing to start on Render with ephemeral storage: uploaded documents/reports "
+                "would be lost on redeploy. Attach a Persistent Disk (mount path /app/storage), "
+                "set STORAGE_DIR/REPORTS_DIR under it, and set STORAGE_IS_PERSISTENT=true. "
+                "See docs/MCP_INTEGRATION.md §15."
             )
 
 

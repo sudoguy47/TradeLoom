@@ -174,6 +174,10 @@ def inspect_pdf(path: str) -> dict:
     reader = PDFReader()
     try:
         return reader.inspect_file(path)
+    except ValueError:
+        # Validation failures (encrypted / over page limit) must not fall
+        # through to the lenient fallback below.
+        raise
     except Exception:
         # Fallback validation
         doc = pymupdf.open(path)
@@ -183,6 +187,8 @@ def inspect_pdf(path: str) -> dict:
             page_count = len(doc)
             if page_count < 1:
                 raise ValueError("PDF has no pages")
+            if settings.MAX_PAGES and page_count > settings.MAX_PAGES:
+                raise ValueError(f"PDF exceeds the {settings.MAX_PAGES}-page limit.")
             text_chars = sum(len(p.get_text("text") or "") for p in doc)
             return {
                 "page_count": page_count,

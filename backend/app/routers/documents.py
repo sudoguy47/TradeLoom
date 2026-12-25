@@ -138,7 +138,7 @@ async def upload_documents(
             from pathlib import Path
             try:
                 Path(doc.stored_path).unlink(missing_ok=True)
-            except Exception:
+            except Exception:  # nosec B110
                 pass
             results.append({"filename": original_name, "ok": False, "error": str(e)})
             continue

@@ -44,6 +44,14 @@ class User(Base):
     full_name = Column(String(200), nullable=False)
     password_hash = Column(String(255), nullable=False)
     is_active = Column(Boolean, default=True)
+    # Bumped to invalidate every outstanding access/refresh JWT at once
+    # (password change/reset, reuse detection, global logout).
+    token_version = Column(Integer, default=0, server_default="0", nullable=False)
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    # MFA (TOTP): Fernet-encrypted pending/active secret + hashed recovery codes.
+    mfa_secret_enc = Column(Text, default="")
+    mfa_enabled = Column(Boolean, default=False, server_default="0", nullable=False)
+    mfa_recovery_hashes = Column(JSON, default=list)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
@@ -504,6 +512,55 @@ class PasswordResetToken(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
+class AuthToken(Base):
+    """Server-side records for refresh-token rotation and email verification.
+
+    Only SHA-256 hashes of tokens are stored. Refresh rows are single-use:
+    rotation marks the presented row used and issues a successor in the same
+    family; presenting an already-used row is treated as token theft and
+    revokes the user's whole token set.
+    """
+
+    __tablename__ = "auth_tokens"
+
+    id = Column(String, primary_key=True, default=uuid_str)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    token_type = Column(String(20), nullable=False, index=True)  # refresh | verify_email
+    token_hash = Column(String(128), unique=True, nullable=False, index=True)
+    family_id = Column(String(64), default="", index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+
+class LoginAttempt(Base):
+    """DB-backed login throttling record (shared across app instances)."""
+
+    __tablename__ = "login_attempts"
+
+    id = Column(String, primary_key=True, default=uuid_str)
+    email = Column(String(255), nullable=False, index=True)
+    ip_address = Column(String(64), default="", index=True)
+    success = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class SecurityEvent(Base):
+    """Append-only security audit trail (identity/session/credential events)."""
+
+    __tablename__ = "security_events"
+
+    id = Column(String, primary_key=True, default=uuid_str)
+    user_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=True, index=True)
+    event_type = Column(String(60), nullable=False, index=True)
+    outcome = Column(String(20), default="success", nullable=False)  # success | failure
+    ip_address = Column(String(64), default="")
+    user_agent = Column(String(300), default="")
+    event_metadata = Column("metadata", JSON, default=dict)
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class ApprovalRecord(Base):
     """Persisted human approval tied to an exact user, audit, and document revision."""
 
@@ -570,6 +627,31 @@ class MCPToolAuditLog(Base):
     decision = Column(String(30), default="allowed")  # allowed|denied|error
     status = Column(String(30), default="success")
     details = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+
+class MCPAccessToken(Base):
+    """MCP-scoped personal access token (PAT), bound to one user + one organization.
+
+    Only the SHA-256 hash of the opaque `tlmcp_…` secret is stored. Scopes are
+    a least-privilege subset of the owner's role: `read` (always) and `write`
+    (state-changing tools). Revocation/expiry are checked on every MCP call.
+    This is a documented bearer-token alternative to OAuth for remote MCP
+    clients — it is NOT an OAuth authorization server.
+    """
+
+    __tablename__ = "mcp_access_tokens"
+
+    id = Column(String, primary_key=True, default=uuid_str)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    name = Column(String(120), default="", nullable=False)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    token_prefix = Column(String(20), default="", nullable=False)  # display-only hint
+    scopes = Column(JSON, default=list, nullable=False)  # ["read"] | ["read", "write"]
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 

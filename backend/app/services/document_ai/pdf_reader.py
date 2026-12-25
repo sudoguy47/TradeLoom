@@ -7,6 +7,7 @@ from typing import List
 import pymupdf
 from PIL import Image
 
+from ...config import get_settings
 from .ocr_engine import OCRBox, get_ocr_engine
 
 
@@ -47,6 +48,9 @@ class PDFReader:
             total_pages = len(doc)
             if total_pages < 1:
                 raise ValueError("PDF has no pages")
+            max_pages = get_settings().MAX_PAGES
+            if max_pages and total_pages > max_pages:
+                raise ValueError(f"PDF exceeds the {max_pages}-page limit.")
             total_chars = 0
             scanned_pages = 0
 
@@ -125,7 +129,7 @@ class PDFReader:
                                     headers=headers,
                                 )
                             )
-                except Exception:
+                except Exception:  # nosec B110
                     pass
 
                 page_data = PageData(

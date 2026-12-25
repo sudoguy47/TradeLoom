@@ -70,8 +70,15 @@ def build_safe_metadata(
     findings: Optional[List[Finding]] = None,
     error_message: Optional[str] = None,
     extra: Optional[Dict[str, Any]] = None,
+    documents: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Build safe summary metadata containing zero raw document text, invoice amounts, or credentials."""
+    """Build notification metadata for email/in-app rendering.
+
+    Contains audit parties, the examined document list (filenames/types —
+    never extracted text), and finding summaries (expected/actual/difference
+    as already computed by the deterministic engine). Raw document text and
+    credentials are never included. Recipients are org-authorized only.
+    """
     settings = get_settings()
     base_url = settings.APP_PUBLIC_URL.rstrip("/")
     findings = findings or []
@@ -82,6 +89,24 @@ def build_safe_metadata(
     low_count = sum(1 for f in findings if f.severity in ("low", "informational"))
     rules_cited = sorted(list({f.rule_reference for f in findings if f.rule_reference}))
 
+    def _sev_rank(f) -> int:
+        return SEVERITY_RANK.get((f.severity or "low").lower(), 1)
+
+    discrepancy_details = [
+        {
+            "severity": f.severity or "low",
+            "title": (f.title or "")[:160],
+            "rule_reference": (f.rule_reference or "")[:80],
+            "category": (f.category or "")[:40],
+            "status": f.status or "",
+            "expected": (f.expected_value or "")[:240],
+            "actual": (f.actual_value or "")[:240],
+            "difference": (f.difference or "")[:300],
+            "suggested_action": (f.suggested_action or "")[:240],
+        }
+        for f in sorted(findings, key=_sev_rank, reverse=True)
+    ]
+
     meta: Dict[str, Any] = {
         "summary": {
             "findings_count": len(findings),
@@ -90,13 +115,22 @@ def build_safe_metadata(
             "medium_discrepancies": medium_count,
             "low_discrepancies": low_count,
             "rules_cited": rules_cited[:15],
-        }
+        },
+        "documents": documents or [],
+        "discrepancy_details": discrepancy_details[:10],
+        "discrepancy_total": len(findings),
     }
     if audit is not None:
         meta["audit"] = {
             "id": audit.id,
             "reference": audit.reference,
             "status": audit.status,
+            "lc_number": audit.lc_number or "",
+            "applicant": audit.applicant or "",
+            "beneficiary": audit.beneficiary or "",
+            "currency": audit.currency or "",
+            "transaction_type": audit.transaction_type or "",
+            "created_at": audit.created_at.isoformat() if getattr(audit, "created_at", None) else None,
             "completed_at": audit.completed_at.isoformat() if audit.completed_at else None,
         }
         meta["dashboard_url"] = f"{base_url}/audits/{audit.id}"
@@ -120,6 +154,7 @@ def build_domain_event(
     error_message: Optional[str] = None,
     correlation_id: str = "",
     extra: Optional[Dict[str, Any]] = None,
+    documents: Optional[List[Dict[str, Any]]] = None,
 ) -> DomainEvent:
     return DomainEvent(
         event_id=event_id,
@@ -128,7 +163,7 @@ def build_domain_event(
         organization_id=organization_id,
         audit_id=audit.id if audit else None,
         correlation_id=correlation_id,
-        metadata=build_safe_metadata(audit, findings=findings, error_message=error_message, extra=extra),
+        metadata=build_safe_metadata(audit, findings=findings, error_message=error_message, extra=extra, documents=documents),
     )
 
 
@@ -174,7 +209,16 @@ def should_deliver_event(
         return True, True, ""
 
     subs = set(pref.event_subscriptions or [])
-    if subs and event_type not in subs and not event_type.endswith("test_event"):
+    # Legacy alias events ride on their canonical subscription
+    # (e.g. audit.review_required follows audit.completed).
+    _ALIASES = {
+        EVENT_REVIEW_REQUIRED: EVENT_AUDIT_COMPLETED,
+        EVENT_VERIFICATION_COMPLETED: EVENT_AUDIT_COMPLETED,
+        EVENT_CRITICAL_DISCREPANCY: EVENT_FINDING_CRITICAL,
+        EVENT_PROCESSING_FAILED: EVENT_AUDIT_FAILED,
+    }
+    canonical = _ALIASES.get(event_type, event_type)
+    if subs and event_type not in subs and canonical not in subs and not event_type.endswith("test_event"):
         return False, False, f"Unsubscribed event '{event_type}'"
 
     threshold = SEVERITY_RANK.get((pref.severity_threshold or "low").lower(), 1)

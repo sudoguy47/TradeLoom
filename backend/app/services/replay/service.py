@@ -224,7 +224,7 @@ def execute_audit_replay(
         "unresolved_findings": sum(1 for f in hist_findings if f.status in ("open", "under_review", "confirmed")),
     }
 
-    replay_counts = {"pass": 0, "potential_discrepancy": 0, "review_required": 0, "not_applicable": 0, "insufficient_evidence": 0}
+    replay_counts = {"pass": 0, "potential_discrepancy": 0, "review_required": 0, "not_applicable": 0, "insufficient_evidence": 0}  # nosec B105
     diff_counts = {"unchanged": 0, "new_discrepancy": 0, "no_longer_triggered": 0, "severity_changed": 0}
     check_diffs: List[Dict[str, Any]] = []
 

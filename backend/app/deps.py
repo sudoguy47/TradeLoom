@@ -33,6 +33,10 @@ def get_current_user(
     user = db.get(User, payload.get("sub", ""))
     if not user or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User not found or disabled")
+    # Token-version revocation: bumping user.token_version (password change,
+    # reset, reuse detection) invalidates every outstanding JWT at once.
+    if payload.get("tv", 0) != (user.token_version or 0):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session has been revoked. Please sign in again.")
     return user
 
 
@@ -47,7 +51,9 @@ def get_optional_user(
     try:
         payload = decode_token(token, "access")
         user = db.get(User, payload.get("sub", ""))
-        return user if (user and user.is_active) else None
+        if user and user.is_active and payload.get("tv", 0) == (user.token_version or 0):
+            return user
+        return None
     except Exception:
         return None
 

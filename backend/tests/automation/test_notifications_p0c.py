@@ -192,8 +192,10 @@ def test_real_smtp_delivery_and_header_sanitization(db_session: Session, test_se
         assert len(server.messages) == 1
         sent = server.messages[0]
         assert any(user_dual.email in r for r in sent["to"])
-        assert "999,888" not in sent["data"]
-        assert "500,000" not in sent["data"]
+        # Authorized org recipients now receive detailed finding amounts
+        # (expected/actual) — raw document text remains excluded.
+        assert "999,888" in sent["data"]
+        assert "500,000" in sent["data"]
         assert "TradeLoom" in sent["data"]
     finally:
         server.shutdown()
@@ -311,8 +313,10 @@ def test_end_to_end_signed_n8n_webhook_smtp_and_replay_protected_ack(
         monkeypatch.setattr(settings, "SMTP_PORT", smtp_port)
         monkeypatch.setattr(settings, "SMTP_USE_TLS", False)
         monkeypatch.setattr(settings, "SMTP_USE_SSL", False)
+        monkeypatch.setattr(settings, "SMTP_USERNAME", "")
+        monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
 
-        # Dispatch both n8n webhook and SMTP email
+        # Dispatch n8n webhook + SMTP email + in-app notification
         logs = dispatch_notification_event(
             db_session,
             audit.organization_id,
@@ -320,7 +324,9 @@ def test_end_to_end_signed_n8n_webhook_smtp_and_replay_protected_ack(
             audit=audit,
             correlation_id="corr-e2e-1",
         )
-        assert len(logs) == 2
+        assert {x.channel for x in logs} == {"in_app", "n8n_webhook", "email"}
+        in_app_log = next(x for x in logs if x.channel == "in_app")
+        assert in_app_log.status == "pending"
         webhook_log = next(x for x in logs if x.channel == "n8n_webhook")
         email_log = next(x for x in logs if x.channel == "email")
         assert webhook_log.status == "delivered"

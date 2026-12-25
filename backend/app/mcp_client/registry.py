@@ -140,7 +140,7 @@ def update_external_server(
         rec.auth_header_name = str(updates["auth_header_name"]).strip() or "Authorization"
     if "credential_secret" in updates and updates["credential_secret"] is not None:
         secret = str(updates["credential_secret"]).strip()
-        if secret == "__clear__":
+        if secret == "__clear__":  # nosec B105
             rec.credentials_enc = ""
             rec.credentials_hint = ""
         elif secret:

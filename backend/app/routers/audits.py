@@ -411,7 +411,7 @@ async def audit_status(audit_id: str, user: User = Depends(get_current_user), db
         try:
             from ..services.temporal import get_workflow_progress
             out["temporal_progress"] = await get_workflow_progress(audit.id)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001  # nosec B110
             pass
 
     return out
