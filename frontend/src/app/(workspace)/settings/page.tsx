@@ -55,9 +55,15 @@ const PROVIDER_LABELS: Record<string, string> = {
   gemini: "Google Gemini",
   anthropic: "Anthropic Claude",
   deepseek: "DeepSeek",
-  llama: "Local (Ollama / Llama)",
+  llama: "Local / Custom API (Ollama, Groq, OpenRouter)",
   "": "Offline (deterministic)",
 };
+
+const CUSTOM_API_PRESETS = [
+  { id: "ollama", label: "Ollama (Fine-tuned Local)", url: "http://localhost:11434/v1", model: "tradeloom-qwen" },
+  { id: "groq", label: "Groq (Free Cloud API)", url: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
+  { id: "openrouter", label: "OpenRouter (Free Cloud API)", url: "https://openrouter.ai/api/v1", model: "meta-llama/llama-3.3-70b-instruct:free" },
+] as const;
 
 const ALL_PROVIDER_KEYS = ["openai", "gemini", "anthropic", "deepseek", "llama"] as const;
 
@@ -200,7 +206,10 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
       const body: Record<string, string> = { provider: activeProvider, model: activeModel.trim() };
       const typed = (keysByProv[activeProvider] || "").trim();
       if (typed) body.api_key = typed;
-      const res = await api.post<{ ok: boolean; model?: string; latency_ms?: number; error?: string }>(
+      if (activeProvider === "llama" && llamaUrl.trim()) {
+        body.base_url = llamaUrl.trim();
+      }
+      const res = await api.post<{ ok: boolean; model?: string; latency_ms?: number; endpoint?: string; error?: string }>(
         "/api/v1/org/ai-settings/test", body
       );
       setTestResult(res.ok
@@ -247,7 +256,7 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
                 <option value="gemini">Google Gemini</option>
                 <option value="anthropic">Anthropic Claude</option>
                 <option value="deepseek">DeepSeek</option>
-                <option value="llama">Local Model (Ollama / Llama)</option>
+                <option value="llama">Local / Custom API (Ollama, Groq, OpenRouter)</option>
               </select>
             </div>
             <div className="flex flex-col">
@@ -321,7 +330,33 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
                   </button>
                 )}
               </div>
-              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {selectedProvider === "llama" && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="label">Presets:</span>
+                  {CUSTOM_API_PRESETS.map((preset) => {
+                    const isPresetActive = llamaUrl.trim().replace(/\/+$/, "") === preset.url;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setLlamaUrl(preset.url);
+                          setModelsByProv({ ...modelsByProv, llama: preset.model });
+                          setTestResult(null);
+                        }}
+                        className={`inline-flex h-8 items-center rounded-md border px-2.5 text-[11px] font-medium transition-colors duration-150 ease-unslop motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+                          isPresetActive
+                            ? "border-accent/50 bg-accent/10 text-ink"
+                            : "border-line bg-interactive text-muted hover:text-ink"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <div className={`mt-3 grid grid-cols-1 gap-4 ${selectedProvider === "llama" ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
                 <div>
                   <label htmlFor="providerModel" className="label mb-1.5 block">Model</label>
                   <input
@@ -329,11 +364,12 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
                     value={modelsByProv[selectedProvider] || ""}
                     onChange={(e) => setModelsByProv({ ...modelsByProv, [selectedProvider]: e.target.value })}
                     className="input h-9 font-mono text-[12px]"
+                    placeholder={selectedProvider === "llama" ? "tradeloom-qwen" : undefined}
                   />
                 </div>
-                {selectedProvider === "llama" ? (
+                {selectedProvider === "llama" && (
                   <div>
-                    <label htmlFor="llamaBaseUrl" className="label mb-1.5 block">Local Endpoint Base URL</label>
+                    <label htmlFor="llamaBaseUrl" className="label mb-1.5 block">Endpoint Base URL</label>
                     <input
                       id="llamaBaseUrl"
                       value={llamaUrl}
@@ -342,27 +378,33 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
                       placeholder="http://localhost:11434/v1"
                     />
                   </div>
-                ) : (
-                  <div>
-                    <label htmlFor="providerApiKey" className="label mb-1.5 block">
-                      API Key {storedEntry?.key_set && <span className="ml-1 normal-case text-[#7fd3a5]">· stored ••••{storedEntry.key_hint}</span>}
-                    </label>
-                    <input
-                      id="providerApiKey"
-                      type="password"
-                      autoComplete="off"
-                      value={keysByProv[selectedProvider] || ""}
-                      onChange={(e) => setKeysByProv({ ...keysByProv, [selectedProvider]: e.target.value })}
-                      className="input h-9 font-mono text-[12px]"
-                      placeholder={storedEntry?.key_set ? "Enter a new key to replace" : "Enter API key…"}
-                    />
-                    {storedEntry?.key_set && (
-                      <button type="button" className="btn-ghost mt-2 h-7 px-2 text-[11px] text-[#f0a3a3]" onClick={() => clearKey(selectedProvider)}>
-                        Remove stored key
-                      </button>
-                    )}
-                  </div>
                 )}
+                <div>
+                  <label htmlFor="providerApiKey" className="label mb-1.5 block">
+                    {selectedProvider === "llama" ? "API Key (optional for local)" : "API Key"}{" "}
+                    {storedEntry?.key_set && <span className="ml-1 normal-case text-[#7fd3a5]">· stored ••••{storedEntry.key_hint}</span>}
+                  </label>
+                  <input
+                    id="providerApiKey"
+                    type="password"
+                    autoComplete="off"
+                    value={keysByProv[selectedProvider] || ""}
+                    onChange={(e) => setKeysByProv({ ...keysByProv, [selectedProvider]: e.target.value })}
+                    className="input h-9 font-mono text-[12px]"
+                    placeholder={
+                      storedEntry?.key_set
+                        ? "Enter a new key to replace"
+                        : selectedProvider === "llama"
+                          ? "Blank for Ollama, or Groq / OpenRouter key…"
+                          : "Enter API key…"
+                    }
+                  />
+                  {storedEntry?.key_set && (
+                    <button type="button" className="btn-ghost mt-2 h-7 px-2 text-[11px] text-[#f0a3a3]" onClick={() => clearKey(selectedProvider)}>
+                      Remove stored key
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -398,10 +440,10 @@ function AiIntegrationSection({ isAdmin }: { isAdmin: boolean }) {
 
           {usage && (
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface-elevated p-4 sm:grid-cols-4">
-              <div><p className="label">Gateway Calls</p><p className="mt-1 text-[16px] font-semibold text-ink">{usage.summary.total_calls}</p></div>
-              <div><p className="label">Total Tokens</p><p className="mt-1 text-[16px] font-semibold text-ink">{usage.summary.total_tokens}</p></div>
-              <div><p className="label">Est. Cost (USD)</p><p className="mt-1 text-[16px] font-semibold text-ink">${usage.summary.total_estimated_cost_usd.toFixed(4)}</p></div>
-              <div><p className="label">Avg Latency</p><p className="mt-1 text-[16px] font-semibold text-ink">{usage.summary.avg_latency_ms} ms</p></div>
+              <div><p className="label">Gateway Calls</p><p className="mt-1 text-[16px] font-semibold tabular-nums text-ink">{usage.summary.total_calls}</p></div>
+              <div><p className="label">Total Tokens</p><p className="mt-1 text-[16px] font-semibold tabular-nums text-ink">{usage.summary.total_tokens}</p></div>
+              <div><p className="label">Est. Cost (USD)</p><p className="mt-1 text-[16px] font-semibold tabular-nums text-ink">${usage.summary.total_estimated_cost_usd.toFixed(4)}</p></div>
+              <div><p className="label">Avg Latency</p><p className="mt-1 text-[16px] font-semibold tabular-nums text-ink">{usage.summary.avg_latency_ms} ms</p></div>
             </div>
           )}
 

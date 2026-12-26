@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     DEEPSEEK_MODEL: str = "deepseek-chat"
     LLAMA_BASE_URL: str = "http://localhost:11434/v1"
     LLAMA_MODEL: str = "llama3.1"
+    LLAMA_API_KEY: str = ""
 
     # Ruleset metadata shown in UI / reports
     RULESET_NAME: str = "UCP 600 (2007) + ISBP 821 (2013) — MVP subset"

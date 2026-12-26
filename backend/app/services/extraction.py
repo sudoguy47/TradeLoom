@@ -335,7 +335,16 @@ _SCHEMA_MAP = {
 }
 
 
-def _llm_call(prompt: str, cfg) -> Optional[str]:
+SFT_EXTRACTION_SYSTEM_PROMPT = (
+    "You are TradeLoom's trade finance document extraction engine. Extract fields from the single supplied document into STRICT JSON matching the target document schema named in the user message, and return nothing else. "
+    "Rules: (1) Only include values actually present in the supplied page text; never guess, infer or fabricate. "
+    "(2) For absent fields use null for Optional fields, \"\" for string fields and [] for list fields, exactly as in the target schema. "
+    "(3) Preserve amounts and dates in the schema's representation (dates YYYY-MM-DD; amounts as numbers without currency symbols or thousands separators) and resolve obvious OCR homoglyphs (O/0, l/1) only where the surrounding label and format make the reading unambiguous; otherwise leave the field null/empty. "
+    "(4) Do not add fields, evidence, commentary or regulatory conclusions. Extraction uncertainty is not a compliance conclusion."
+)
+
+
+def _llm_call(prompt: str, cfg, *, system_prompt: str = "") -> Optional[str]:
     from .model_gateway import GatewayRequest, ProviderCredential, canonical_provider, default_gateway
 
     prov = canonical_provider(getattr(cfg, "provider", "") or "")
@@ -355,7 +364,8 @@ def _llm_call(prompt: str, cfg) -> Optional[str]:
         organization_id="",
         task_type="extraction",
         prompt=prompt,
-        timeout_seconds=60.0,
+        system_prompt=system_prompt,
+        timeout_seconds=120.0 if prov == "llama" else 60.0,
     )
     res = default_gateway.execute(req, explicit_cred=cred)
     if not res.ok:
@@ -376,14 +386,25 @@ def llm_extract(doc_type: str, pages: list[PageText], filename: str, config=None
         return []
 
     full_text = "\n".join(f"--- page {p.page} ---\n{p.text}" for p in pages)[:24000]
-    prompt = f"""You are a trade finance document extraction engine. Extract fields from this {DOC_TYPE_LABELS.get(doc_type, doc_type)}.
-Return STRICT JSON: an object matching these fields: {list(schema_cls.model_fields.keys())}.
+    prov = (getattr(config, "provider", "") or "").strip().lower()
+    target_fields = list(schema_cls.model_fields.keys())
+    if prov in ("llama", "ollama"):
+        sys_prompt = SFT_EXTRACTION_SYSTEM_PROMPT
+        prompt = (
+            f"Document type: {doc_type} ({DOC_TYPE_LABELS.get(doc_type, doc_type)})\n"
+            f"Target fields: {json.dumps(target_fields)}\n\n"
+            f"Document text:\n<<<\n{full_text}\n>>>"
+        )
+    else:
+        sys_prompt = ""
+        prompt = f"""You are a trade finance document extraction engine. Extract fields from this {DOC_TYPE_LABELS.get(doc_type, doc_type)}.
+Return STRICT JSON: an object matching these fields: {target_fields}.
 Only include fields actually present in the text below. Do not guess or invent values.
 Document text:
 <<<{full_text}>>>"""
 
     try:
-        raw = _llm_call(prompt, config)
+        raw = _llm_call(prompt, config, system_prompt=sys_prompt)
         if not raw:
             return []
         raw = re.sub(r"^```(json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()

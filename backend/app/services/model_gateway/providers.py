@@ -5,6 +5,7 @@ from typing import Dict
 
 import httpx
 
+from ..ai_config import normalize_openai_base_url
 from .base import (
     GatewayRequest,
     GatewayResponse,
@@ -23,6 +24,7 @@ _COST_TABLE_PER_1K: Dict[str, tuple[float, float]] = {
     "claude-3-5-haiku-20241022": (0.00080, 0.00400),
     "deepseek-chat": (0.00014, 0.00028),
     "llama3.1": (0.0, 0.0),
+    "tradeloom-qwen": (0.0, 0.0),
 }
 
 
@@ -30,7 +32,7 @@ def redact_secrets(text: str, secret: str = "") -> str:  # nosec B107
     cleaned = text or ""
     if secret and len(secret) >= 4:
         cleaned = cleaned.replace(secret, "***REDACTED***")
-    return re.sub(r"(sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,})", "***REDACTED***", cleaned)
+    return re.sub(r"(sk-[A-Za-z0-9_-]{8,}|gsk_[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,})", "***REDACTED***", cleaned)
 
 
 def _compute_cost(model: str, in_tok: int, out_tok: int) -> float:
@@ -284,7 +286,7 @@ class LocalOpenAICompatibleAdapter(LLMProviderAdapter):
 
     def generate_text(self, request: GatewayRequest, cred: ProviderCredential) -> GatewayResponse:
         model = cred.model or "llama3.1"
-        base = (cred.base_url or "http://localhost:11434/v1").rstrip("/")
+        base = normalize_openai_base_url(cred.base_url or "http://localhost:11434/v1")
         started = time.perf_counter()
         messages = []
         if request.system_prompt:
@@ -301,6 +303,14 @@ class LocalOpenAICompatibleAdapter(LLMProviderAdapter):
                 json=body,
                 timeout=request.timeout_seconds,
             )
+            if resp.status_code == 400 and "response_format" in body:
+                fallback_body = {k: v for k, v in body.items() if k != "response_format"}
+                resp = httpx.post(
+                    f"{base}/chat/completions",
+                    headers=headers if headers else None,
+                    json=fallback_body,
+                    timeout=request.timeout_seconds,
+                )
             resp.raise_for_status()
             data = resp.json()
             text = data["choices"][0]["message"]["content"]

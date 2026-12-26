@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from ...config import get_settings
 from ...models import AiConfiguration, AiProviderConfig
-from ..ai_config import decrypt_key
+from ..ai_config import decrypt_key, normalize_openai_base_url
 from .base import GatewayRequest, ProviderCredential
 from .circuit_breaker import global_circuit_breaker
 
@@ -105,8 +105,8 @@ class ModelRouter:
                 return ProviderCredential(
                     provider="llama",
                     model=routed_model or prov_row.model_name or settings.LLAMA_MODEL,
-                    api_key=key,
-                    base_url=prov_row.base_url or settings.LLAMA_BASE_URL,
+                    api_key=key or settings.LLAMA_API_KEY,
+                    base_url=normalize_openai_base_url(prov_row.base_url or settings.LLAMA_BASE_URL),
                     source="database",
                     is_local=True,
                 )
@@ -156,8 +156,12 @@ class ModelRouter:
                 )
             if provider == "llama":
                 return ProviderCredential(
-                    "llama", routed_model or settings.LLAMA_MODEL, "",
-                    base_url=settings.LLAMA_BASE_URL, source="environment", is_local=True,
+                    "llama",
+                    routed_model or settings.LLAMA_MODEL,
+                    settings.LLAMA_API_KEY,
+                    base_url=normalize_openai_base_url(settings.LLAMA_BASE_URL),
+                    source="environment",
+                    is_local=True,
                 )
 
         return None

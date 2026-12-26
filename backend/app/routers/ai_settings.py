@@ -237,6 +237,7 @@ class AiTestRequest(BaseModel):
     provider: str = Field(max_length=30)
     model: Optional[str] = Field(default=None, max_length=120)
     api_key: Optional[str] = None
+    base_url: Optional[str] = Field(default=None, max_length=300)
 
 
 @router.post("/org/ai-settings/test")
@@ -273,8 +274,12 @@ async def test_ai_connection(
             or _DEFAULT_MODELS.get(provider, "")
         )
 
+    resolved_base_url = (payload.base_url or "").strip()
+    if not resolved_base_url and prow and prow.base_url:
+        resolved_base_url = prow.base_url.strip()
+
     api_key = (payload.api_key or "").strip()
-    if not api_key and provider != "llama":
+    if not api_key:
         if prow and prow.api_key_enc:
             api_key = decrypt_key(prow.api_key_enc)
         elif rec and _PROVIDER_KEY_COLUMN.get(provider):
@@ -283,13 +288,15 @@ async def test_ai_connection(
             env_name = _PROVIDER_ENV_VAR.get(provider, "")
             if env_name:
                 api_key = os.environ.get(env_name, "").strip()
+            elif provider == "llama":
+                api_key = os.environ.get("LLAMA_API_KEY", "").strip()
     if not api_key and provider != "llama":
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             f"No API key available for {provider}. Enter one to test, or save it first.",
         )
 
-    return await test_connection(provider, api_key, model)
+    return await test_connection(provider, api_key, model, base_url=resolved_base_url)
 
 
 @router.get("/org/ai-settings/usage")

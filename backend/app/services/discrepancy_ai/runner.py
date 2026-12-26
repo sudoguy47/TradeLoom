@@ -1,16 +1,20 @@
 """Investigation Runner coordinating Pydantic AI agent execution, persistence, and audit logging."""
 import asyncio
+import json
 import logging
 import time
 from datetime import datetime, timezone
 from typing import Any, List, Optional
 
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ...deps import verify_audit_access, verify_finding_access
-from ...models import Finding, FindingInvestigation, User
+from ...models import Document, ExtractedField, Finding, FindingInvestigation, LLMUsageLog, User
 from ..ai_config import resolve_ai_config
 from ..audit_service import log_event
+from ..model_gateway import GatewayRequest, ProviderCredential, default_gateway
+from ..model_gateway.providers import redact_secrets
 from ..rag import get_rag_service
 from .agent import InvestigationDeps, discrepancy_investigation_agent
 from .model_factory import build_pydantic_ai_model
@@ -22,6 +26,133 @@ from .schemas import (
 from .validator import validate_investigation_result
 
 logger = logging.getLogger("tradeloom.pydantic_ai.runner")
+
+SFT_INVESTIGATION_SYSTEM_PROMPT = (
+    "You are the TradeLoom Discrepancy Investigation Agent, a senior trade finance document intelligence specialist. "
+    "Investigate the single deterministic finding supplied in the user message using ONLY the supplied finding, documents, evidence and retrieved_regulatory_rules. "
+    "Return STRICT JSON matching DiscrepancyInvestigationResult and nothing else. Laws: (1) The deterministic engine has already decided the verdict: never alter severity, category or compliance status, and never approve the presentation; confidence_score is diagnostic certainty only. "
+    "(2) Zero fabrication: cite only document_id/filename/page/field/value/evidence_text values present in evidence, copied verbatim; set is_verified=false. "
+    "(3) Regulatory grounding: cite only a retrieved_regulatory_rules chunk, copying regulation, article, title, citation_text (=chunk content) and chunk_id exactly; if none applies, set relevant_reference=null. "
+    "(4) If evidence or grounding is missing, contradictory or unverified, set is_conclusive=false, state the deficit in uncertainty_notes (required then), and keep confidence_score <=0.50. Missing evidence is not proof of a discrepancy. "
+    "(5) Copy discrepancy_id from finding.finding_id, discrepancy_type from finding.category and severity from finding.severity exactly."
+)
+
+_CATEGORY_FIELD_HINTS: dict[str, set[str]] = {
+    "amount": {"amount", "total_amount", "insured_amount", "currency", "tolerance", "unit_price", "quantity", "subtotal"},
+    "financial": {"amount", "total_amount", "insured_amount", "currency", "tolerance", "unit_price", "quantity", "subtotal"},
+    "currency": {"currency", "amount", "total_amount", "insured_amount"},
+    "quantity": {"quantity", "total_quantity", "total_packages", "total_cartons", "quantity_unit"},
+    "weight": {"gross_weight", "net_weight"},
+    "party": {"applicant", "buyer", "beneficiary", "exporter", "shipper", "consignee", "notify_party"},
+    "date": {"issue_date", "expiry_date", "latest_shipment_date", "invoice_date", "shipped_on_board_date", "effective_date", "packing_list_date", "inspection_date"},
+    "shipment": {"port_of_loading", "port_of_discharge", "latest_shipment_date", "shipped_on_board_date", "clean_on_board_status", "clauses"},
+    "port": {"port_of_loading", "port_of_discharge", "place_of_receipt", "place_of_delivery"},
+    "goods": {"goods_description", "goods_inspected"},
+    "description_of_goods": {"goods_description", "goods_inspected"},
+    "reference": {"lc_number", "lc_reference", "invoice_number", "invoice_reference"},
+    "insurance": {"insured_amount", "currency", "coverage_percentage", "effective_date", "shipped_on_board_date", "total_amount"},
+    "origin": {"country_of_origin"},
+    "inspection": {"conformity_statement", "quality_result", "is_approved", "goods_inspected"},
+}
+
+
+def _build_sft_investigation_payload(deps: InvestigationDeps) -> str:
+    """Build the pre-grounded single-shot JSON context matching the TradeLoom SFT training schema."""
+    db = deps.db
+    f = deps.finding
+    docs = db.query(Document).filter(Document.audit_id == deps.audit_id).order_by(Document.created_at.asc()).all()
+    documents_list = [
+        {
+            "document_id": d.id,
+            "filename": d.original_filename,
+            "document_type": d.document_type,
+        }
+        for d in docs
+    ]
+
+    priority_fields: set[str] = set()
+    for rf in (f.related_fields or []):
+        if isinstance(rf, str) and rf.strip():
+            priority_fields.add(rf.strip())
+    for ev in (f.evidence or []):
+        if isinstance(ev, dict) and ev.get("field"):
+            priority_fields.add(str(ev["field"]).strip())
+    priority_fields.update(_CATEGORY_FIELD_HINTS.get((f.category or "").strip().lower(), set()))
+
+    records = (
+        db.query(ExtractedField, Document)
+        .join(Document, ExtractedField.document_id == Document.id)
+        .filter(Document.audit_id == deps.audit_id)
+        .all()
+    )
+    prioritized_rows: list[dict[str, Any]] = []
+    secondary_rows: list[dict[str, Any]] = []
+    for field_rec, doc in records:
+        row_obj: dict[str, Any] = {
+            "document_id": doc.id,
+            "filename": doc.original_filename,
+            "document_type": doc.document_type,
+            "field": field_rec.field,
+            "raw_value": field_rec.raw_value or "",
+            "normalized_value": field_rec.normalized_value or "",
+            "page": field_rec.page or 1,
+            "evidence_text": (field_rec.evidence_text or "")[:300],
+            "validation_status": field_rec.validation_status or "verified",
+            "confidence": float(field_rec.confidence) if field_rec.confidence is not None else 0.9,
+        }
+        if field_rec.disagreement_notes:
+            row_obj["disagreement_notes"] = field_rec.disagreement_notes
+        if field_rec.field in priority_fields:
+            prioritized_rows.append(row_obj)
+        else:
+            secondary_rows.append(row_obj)
+
+    evidence_rows = (prioritized_rows + secondary_rows)[:24]
+
+    rag_query = " ".join(
+        part for part in [f.rule_reference or "", f.title or "", f.category or ""] if part
+    ).strip() or "UCP 600 document examination discrepancy"
+    hits = deps.rag_service.hybrid_search(rag_query, top_k=3)
+    retrieved_rules: list[dict[str, Any]] = []
+    for h in hits:
+        chunk_info = {
+            "chunk_id": h.get("chunk_id", ""),
+            "regulation": h.get("regulation", "UCP 600"),
+            "article": h.get("article", ""),
+            "title": h.get("title", ""),
+            "content": h.get("content", ""),
+            "score": round(float(h.get("score", 0.0)), 4),
+        }
+        retrieved_rules.append(chunk_info)
+        deps.retrieved_chunks.append(chunk_info)
+
+    related_docs = f.related_documents or [
+        {"document_id": d["document_id"], "filename": d["filename"]} for d in documents_list
+    ]
+    finding_obj = {
+        "finding_id": f.id,
+        "category": f.category,
+        "title": f.title,
+        "description": f.description or f.title,
+        "severity": f.severity,
+        "rule_reference": f.rule_reference or "",
+        "expected_value": f.expected_value or "",
+        "actual_value": f.actual_value or "",
+        "difference": f.difference or "",
+        "related_documents": related_docs,
+        "related_fields": f.related_fields or sorted(priority_fields),
+        "suggested_action": f.suggested_action or "",
+        "initial_evidence": f.evidence or [],
+    }
+    return json.dumps(
+        {
+            "finding": finding_obj,
+            "documents": documents_list,
+            "evidence": evidence_rows,
+            "retrieved_regulatory_rules": retrieved_rules,
+        },
+        indent=2,
+    )
 
 
 def _non_completed_explanation(status_val: str, reason: str) -> dict[str, Any]:
@@ -77,13 +208,23 @@ async def investigate_finding_async(
 
     # 2. Model resolution
     ai_config = resolve_ai_config(db, audit.organization_id)
-    model = model_override or build_pydantic_ai_model(ai_config)
+    use_sft_direct = (
+        model_override is None
+        and ai_config is not None
+        and ai_config.configured
+        and (ai_config.provider or "").strip().lower() in ("llama", "ollama")
+    )
+    model = None if use_sft_direct else (model_override or build_pydantic_ai_model(ai_config))
 
-    provider_name = getattr(model, "model_name", None) or (ai_config.provider if ai_config else "unknown")
-    model_name = getattr(model, "model_name", None) or (ai_config.model if ai_config else "unknown")
+    if use_sft_direct:
+        provider_name = "llama"
+        model_name = ai_config.model or "llama3.1"
+    else:
+        provider_name = getattr(model, "model_name", None) or (ai_config.provider if ai_config else "unknown")
+        model_name = getattr(model, "model_name", None) or (ai_config.model if ai_config else "unknown")
 
     # Offline / unconfigured AI -> explicit unavailable status with null confidence
-    if model is None:
+    if not use_sft_direct and model is None:
         unavailable_reason = (
             "AI provider not configured. Offline deterministic compliance rules remain authoritative; "
             "configure an AI provider in Organization AI Settings to enable AI diagnostics."
@@ -116,28 +257,81 @@ async def investigate_finding_async(
         rag_service=rag_service,
     )
 
-    prompt = (
-        f"Investigate discrepancy '{finding.title}' (category: {finding.category}, severity: {finding.severity}) "
-        f"for Audit ID {audit.id}. "
-        f"Verified difference: {finding.difference or 'None'}. "
-        f"Expected: {finding.expected_value or '—'} vs Actual: {finding.actual_value or '—'}. "
-        f"Governing reference: {finding.rule_reference or 'None'}."
-    )
-
+    effective_timeout = max(timeout_seconds, 120.0) if use_sft_direct else timeout_seconds
     started_at = time.perf_counter()
     try:
-        run_res = await asyncio.wait_for(
-            discrepancy_investigation_agent.run(prompt, deps=deps, model=model),
-            timeout=timeout_seconds,
-        )
-        latency_ms = int((time.perf_counter() - started_at) * 1000)
+        if use_sft_direct:
+            sft_prompt = _build_sft_investigation_payload(deps)
+            cred = ProviderCredential(
+                provider="llama",
+                model=str(model_name),
+                api_key=ai_config.api_key or "",
+                base_url=ai_config.base_url or "",
+                source=ai_config.source,
+                is_local=True,
+            )
+            gw_req = GatewayRequest(
+                organization_id=audit.organization_id,
+                audit_id=audit.id,
+                task_type="investigation",
+                risk_level=finding.severity,
+                prompt=sft_prompt,
+                system_prompt=SFT_INVESTIGATION_SYSTEM_PROMPT,
+                output_schema=DiscrepancyInvestigationResult,
+                timeout_seconds=effective_timeout,
+            )
+            gw_res = await asyncio.wait_for(
+                run_in_threadpool(default_gateway.execute, gw_req, None, cred),
+                timeout=effective_timeout + 5.0,
+            )
+            db.add(
+                LLMUsageLog(
+                    organization_id=audit.organization_id,
+                    audit_id=audit.id,
+                    correlation_id="",
+                    task_type="investigation",
+                    provider=gw_res.provider,
+                    model_name=gw_res.model_name,
+                    prompt_tokens=gw_res.prompt_tokens,
+                    completion_tokens=gw_res.completion_tokens,
+                    total_tokens=gw_res.total_tokens,
+                    estimated_cost_usd=gw_res.estimated_cost_usd,
+                    latency_ms=gw_res.latency_ms,
+                    success=gw_res.ok,
+                    validation_status=gw_res.validation_status,
+                    error_message=redact_secrets(gw_res.error, cred.api_key)[:500] if gw_res.error else "",
+                )
+            )
+            if not gw_res.ok or not gw_res.parsed:
+                raise RuntimeError(gw_res.error or "Local/OpenAI-compatible model investigation failed.")
+            latency_ms = int((time.perf_counter() - started_at) * 1000)
+            raw_output = DiscrepancyInvestigationResult.model_validate(gw_res.parsed)
+            raw_output.discrepancy_id = finding.id
+            validated_result = validate_investigation_result(raw_output, deps)
+            prompt_tokens = gw_res.prompt_tokens
+            completion_tokens = gw_res.completion_tokens
+            total_tokens = gw_res.total_tokens
+            model_name = gw_res.model_name or model_name
+        else:
+            prompt = (
+                f"Investigate discrepancy '{finding.title}' (category: {finding.category}, severity: {finding.severity}) "
+                f"for Audit ID {audit.id}. "
+                f"Verified difference: {finding.difference or 'None'}. "
+                f"Expected: {finding.expected_value or '—'} vs Actual: {finding.actual_value or '—'}. "
+                f"Governing reference: {finding.rule_reference or 'None'}."
+            )
+            run_res = await asyncio.wait_for(
+                discrepancy_investigation_agent.run(prompt, deps=deps, model=model),
+                timeout=effective_timeout,
+            )
+            latency_ms = int((time.perf_counter() - started_at) * 1000)
 
-        validated_result: DiscrepancyInvestigationResult = validate_investigation_result(run_res.output, deps)
+            validated_result = validate_investigation_result(run_res.output, deps)
 
-        usage = getattr(run_res, "usage", None)
-        prompt_tokens = getattr(usage, "input_tokens", 0) or 0
-        completion_tokens = getattr(usage, "output_tokens", 0) or 0
-        total_tokens = prompt_tokens + completion_tokens
+            usage = getattr(run_res, "usage", None)
+            prompt_tokens = getattr(usage, "input_tokens", 0) or 0
+            completion_tokens = getattr(usage, "output_tokens", 0) or 0
+            total_tokens = prompt_tokens + completion_tokens
 
         explanation_meta = validated_result.confidence_explanation or {}
         inv_status = explanation_meta.get("status") or ("completed" if validated_result.is_conclusive else "inconclusive")
@@ -175,8 +369,8 @@ async def investigate_finding_async(
 
     except asyncio.TimeoutError:
         latency_ms = int((time.perf_counter() - started_at) * 1000)
-        msg = f"Investigation timed out after {timeout_seconds} seconds."
-        logger.warning("Investigation timed out after %ds for finding %s", timeout_seconds, finding.id)
+        msg = f"Investigation timed out after {effective_timeout} seconds."
+        logger.warning("Investigation timed out after %ds for finding %s", effective_timeout, finding.id)
         failed_inv = FindingInvestigation(
             finding_id=finding.id,
             audit_id=audit.id,

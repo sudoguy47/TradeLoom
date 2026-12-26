@@ -9,7 +9,7 @@ from typing import Optional
 from pydantic_ai.models import Model
 from pydantic_ai.models.test import TestModel
 
-from ..ai_config import AiConfig
+from ..ai_config import AiConfig, normalize_openai_base_url
 
 logger = logging.getLogger("tradeloom.pydantic_ai.factory")
 
@@ -32,9 +32,12 @@ def build_pydantic_ai_model(cfg: AiConfig) -> Optional[Model]:
             from pydantic_ai.models.openai import OpenAIChatModel
             from pydantic_ai.providers.openai import OpenAIProvider
             model_name = cfg.model or "gpt-4o-mini"
+            prov_kwargs = {"api_key": cfg.api_key}
+            if cfg.base_url:
+                prov_kwargs["base_url"] = cfg.base_url.rstrip("/")
             return OpenAIChatModel(
                 model_name=model_name,
-                provider=OpenAIProvider(api_key=cfg.api_key),
+                provider=OpenAIProvider(**prov_kwargs),
             )
 
         if provider == "gemini":
@@ -69,9 +72,7 @@ def build_pydantic_ai_model(cfg: AiConfig) -> Optional[Model]:
             from pydantic_ai.models.openai import OpenAIChatModel
             from pydantic_ai.providers.openai import OpenAIProvider
             model_name = cfg.model or "llama3.1"
-            base_url = (cfg.base_url or "http://127.0.0.1:11434/v1").rstrip("/")
-            if not base_url.endswith("/v1"):
-                base_url += "/v1"
+            base_url = normalize_openai_base_url(cfg.base_url or "http://127.0.0.1:11434/v1")
             return OpenAIChatModel(
                 model_name=model_name,
                 provider=OpenAIProvider(api_key=cfg.api_key or "ollama", base_url=base_url),

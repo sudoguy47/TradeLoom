@@ -51,6 +51,16 @@ def key_hint(plaintext: str) -> str:
 SUPPORTED_PROVIDERS = {"openai", "gemini", "anthropic", "claude", "deepseek", "llama", "ollama"}
 
 
+def normalize_openai_base_url(url: str, default: str = "http://localhost:11434/v1") -> str:
+    """Normalize an OpenAI-compatible base URL (Ollama, Groq, OpenRouter, vLLM, Cloudflare tunnel)."""
+    raw = (url or default).strip().rstrip("/")
+    if raw.endswith("/chat/completions"):
+        raw = raw[: -len("/chat/completions")].rstrip("/")
+    if not raw.endswith("/v1") and "/v1/" not in raw and not raw.endswith("/inference"):
+        raw = f"{raw}/v1"
+    return raw
+
+
 @dataclass
 class AiConfig:
     provider: str          # "openai" | "gemini" | "anthropic" | "deepseek" | "llama" | "" (offline)
@@ -62,7 +72,7 @@ class AiConfig:
     @property
     def configured(self) -> bool:
         if self.provider in ("llama", "ollama"):
-            return bool(self.base_url or self.api_key)
+            return bool(self.base_url or self.api_key or self.model)
         return self.provider in SUPPORTED_PROVIDERS and bool(self.api_key)
 
 
@@ -83,14 +93,19 @@ def resolve_ai_config(db, organization_id: str) -> AiConfig:
         if not (local_only and prov != "llama"):
             row = provider_rows.get(prov)
             if row and row.enabled:
-                key = decrypt_key(row.api_key_enc) if row.api_key_enc else ""
+                key = decrypt_key(row.api_key_enc) if row.api_key_enc else (settings.LLAMA_API_KEY if prov == "llama" else "")
                 if prov == "llama" or key:
+                    resolved_url = (
+                        normalize_openai_base_url(row.base_url or settings.LLAMA_BASE_URL)
+                        if prov == "llama"
+                        else (row.base_url or "")
+                    )
                     return AiConfig(
                         prov,
                         key,
                         row.model_name or _default_model_for(prov),
                         "database",
-                        base_url=row.base_url or (settings.LLAMA_BASE_URL if prov == "llama" else ""),
+                        base_url=resolved_url,
                     )
             if prov == "openai":
                 key = decrypt_key(rec.openai_api_key_enc)
@@ -109,9 +124,14 @@ def resolve_ai_config(db, organization_id: str) -> AiConfig:
         p = row.provider.lower()
         if local_only and p != "llama":
             continue
-        key = decrypt_key(row.api_key_enc) if row.api_key_enc else ""
+        key = decrypt_key(row.api_key_enc) if row.api_key_enc else (settings.LLAMA_API_KEY if p == "llama" else "")
         if p == "llama" or key:
-            return AiConfig(p, key, row.model_name or _default_model_for(p), "database", base_url=row.base_url)
+            resolved_url = (
+                normalize_openai_base_url(row.base_url or settings.LLAMA_BASE_URL)
+                if p == "llama"
+                else (row.base_url or "")
+            )
+            return AiConfig(p, key, row.model_name or _default_model_for(p), "database", base_url=resolved_url)
 
     # Environment fallback
     provider = (settings.LLM_PROVIDER or "").strip().lower()
@@ -126,7 +146,13 @@ def resolve_ai_config(db, organization_id: str) -> AiConfig:
     if provider == "deepseek" and settings.DEEPSEEK_API_KEY:
         return AiConfig("deepseek", settings.DEEPSEEK_API_KEY, settings.DEEPSEEK_MODEL, "environment", base_url="https://api.deepseek.com/v1")
     if provider in ("llama", "ollama"):
-        return AiConfig("llama", "", settings.LLAMA_MODEL, "environment", base_url=settings.LLAMA_BASE_URL)
+        return AiConfig(
+            "llama",
+            settings.LLAMA_API_KEY,
+            settings.LLAMA_MODEL,
+            "environment",
+            base_url=normalize_openai_base_url(settings.LLAMA_BASE_URL),
+        )
 
     return AiConfig("", "", "", "offline")
 
@@ -210,7 +236,7 @@ def describe_ai_config(db, organization_id: str) -> dict:
     }
 
 
-def _test_connection_sync(provider: str, api_key: str, model: str) -> dict:
+def _test_connection_sync(provider: str, api_key: str, model: str, base_url: str = "") -> dict:
     """Synchronous provider probe (blocking httpx). Run via threadpool — see test_connection."""
     import time
 
@@ -218,8 +244,9 @@ def _test_connection_sync(provider: str, api_key: str, model: str) -> dict:
     provider = (provider or "").strip().lower()
     try:
         if provider == "openai":
+            openai_base = (base_url or "https://api.openai.com/v1").strip().rstrip("/")
             resp = httpx.post(
-                "https://api.openai.com/v1/chat/completions",
+                f"{openai_base}/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
                 json={"model": model or "gpt-4o-mini", "max_tokens": 1, "temperature": 0,
                       "messages": [{"role": "user", "content": "ping"}]},
@@ -299,28 +326,82 @@ def _test_connection_sync(provider: str, api_key: str, model: str) -> dict:
             return {"ok": False, "error": f"DeepSeek error HTTP {resp.status_code}: {resp.text[:200]}"}
 
         if provider in ("llama", "ollama"):
-            model_name = model or "llama3.1"
-            base = settings.LLAMA_BASE_URL.rstrip("/v1").rstrip("/")
-            # Probe ollama tags or models endpoint
-            probe_url = f"{base}/api/tags" if "11434" in base else f"{settings.LLAMA_BASE_URL}/models"
-            resp = httpx.get(probe_url, timeout=10)
+            model_name = (model or settings.LLAMA_MODEL or "llama3.1").strip()
+            v1_base = normalize_openai_base_url(base_url or settings.LLAMA_BASE_URL)
+            headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+            resp = httpx.post(
+                f"{v1_base}/chat/completions",
+                headers=headers or None,
+                json={
+                    "model": model_name,
+                    "max_tokens": 4,
+                    "temperature": 0,
+                    "messages": [{"role": "user", "content": "ping"}],
+                },
+                timeout=25,
+            )
             if resp.status_code == 200:
-                return {"ok": True, "provider": "llama", "model": model_name,
-                        "latency_ms": round((time.perf_counter() - started) * 1000), "endpoint": base}
-            return {"ok": False, "error": f"Llama/Ollama endpoint responded with HTTP {resp.status_code}."}
+                return {
+                    "ok": True,
+                    "provider": "llama",
+                    "model": model_name,
+                    "latency_ms": round((time.perf_counter() - started) * 1000),
+                    "endpoint": v1_base,
+                }
+            if resp.status_code in (401, 403):
+                return {
+                    "ok": False,
+                    "error": f"Endpoint rejected the API key (HTTP {resp.status_code}). Provide a valid API key for {v1_base}.",
+                }
+
+            detail = ""
+            try:
+                err_obj = resp.json().get("error", {})
+                detail = str(err_obj.get("message") if isinstance(err_obj, dict) else err_obj)[:200]
+            except Exception:
+                detail = resp.text[:200]
+
+            # Check /models or Ollama /api/tags to offer available model names if model_name wasn't found
+            available_models: list[str] = []
+            try:
+                m_resp = httpx.get(f"{v1_base}/models", headers=headers or None, timeout=8)
+                if m_resp.status_code == 200:
+                    available_models = [str(m.get("id", "")) for m in (m_resp.json().get("data") or []) if m.get("id")]
+            except Exception:
+                pass
+            if not available_models and v1_base.endswith("/v1"):
+                root_base = v1_base[: -len("/v1")]
+                try:
+                    t_resp = httpx.get(f"{root_base}/api/tags", headers=headers or None, timeout=8)
+                    if t_resp.status_code == 200:
+                        available_models = [str(m.get("name", "")) for m in (t_resp.json().get("models") or []) if m.get("name")]
+                except Exception:
+                    pass
+
+            if available_models:
+                sample = ", ".join(available_models[:6])
+                return {
+                    "ok": False,
+                    "error": f"Endpoint {v1_base} is reachable, but model '{model_name}' failed (HTTP {resp.status_code}: {detail or 'not found'}). Available models: {sample}",
+                }
+            return {
+                "ok": False,
+                "error": f"Endpoint {v1_base} responded with HTTP {resp.status_code}: {detail or 'check URL and model name'}.",
+            }
 
         return {"ok": False, "error": f"Unsupported provider '{provider}'."}
     except httpx.TimeoutException:
-        return {"ok": False, "error": "Connection timed out (20s). Check network access to the provider from this machine."}
+        return {"ok": False, "error": "Connection timed out (25s). Check that the model server or tunnel URL is running and reachable."}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"Connection failed: {e}"}
 
 
-async def test_connection(provider: str, api_key: str, model: str) -> dict:
+async def test_connection(provider: str, api_key: str, model: str, base_url: str = "") -> dict:
     """Make a real, minimal call to the provider. Never raises — returns a result dict.
 
-    The probe uses blocking httpx with a 20s timeout; running it inline in an
+    The probe uses blocking httpx with a 20-25s timeout; running it inline in an
     async handler would freeze the event loop (and every other request) for
     the duration, so it executes in a threadpool instead.
     """
-    return await run_in_threadpool(_test_connection_sync, provider, api_key, model)
+    return await run_in_threadpool(_test_connection_sync, provider, api_key, model, base_url)
